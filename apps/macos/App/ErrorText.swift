@@ -1,0 +1,92 @@
+// apps/macos/App/ErrorText.swift (envsurance)
+import EnvsuranceCore
+import Foundation
+
+/// The words for every error the app shows: errors stay enums until they reach the screen.
+enum ErrorText {
+    static func of(_ error: any Error) -> LocalizedStringResource {
+        switch error {
+        case let problem as AppProblem:
+            return of(problem)
+        case let failure as BackupError:
+            return of(failure)
+        case let failure as AgeError:
+            return of(failure)
+        case let failure as ScanError:
+            switch failure {
+            case .missingFolder(let path):
+                return "Envsurance can't find \(Home.display(path)). Add it again under Folders."
+            case .unreadableFolder(let path):
+                return "Envsurance can't read \(Home.display(path)). Add it again under Folders."
+            }
+        case let failure as SettingsError:
+            switch failure {
+            case .unreadable, .newerVersion:
+                return "Envsurance can't read its settings."
+            case .notSaved(let reason):
+                return "Envsurance couldn't save its settings: \(reason)"
+            }
+        default:
+            return "Something went wrong: \(error.localizedDescription)"
+        }
+    }
+
+    private static func of(_ problem: AppProblem) -> LocalizedStringResource {
+        switch problem {
+        case .noDestination:
+            return "Choose where backups go, under Where and when."
+        case .noKey:
+            return "Envsurance has no key yet. Finish setup first."
+        case .folderGone(let path):
+            return "Envsurance can't find \(Home.display(path)) any more. Add it again."
+        case .folderNotKept(let path):
+            return "macOS didn't let Envsurance keep access to \(Home.display(path)). Try adding it again."
+        case .policyNotSaved:
+            return "The policy PDF couldn't be saved."
+        }
+    }
+
+    private static func of(_ failure: BackupError) -> LocalizedStringResource {
+        switch failure {
+        case .noFolders:
+            return "Add a folder to back up first."
+        case .missingFolder(let path):
+            return "The folder \(Home.display(path)) is gone. Add it again under Folders."
+        case .unreadableFolder(let path):
+            return "Envsurance can't read \(Home.display(path)). Add it again under Folders."
+        case .nothingToBackUp:
+            return "There's nothing to back up: no file matches what you chose, or you left every one out."
+        case .snapshotFolderNotWritable(let path):
+            return "Envsurance can't write to \(Home.display(path)). Choose the folder again under Where and when."
+        case .snapshotExists:
+            return "A backup from this second is already there. Try again in a moment."
+        case .compressionFailed:
+            return "Compressing the backup failed."
+        case .encryption(let failure):
+            return of(failure)
+        case .notPostQuantum:
+            return "The backup wasn't kept, because its encryption wasn't post quantum."
+        case .notSaved(let reason):
+            return "The backup couldn't be saved: \(reason)"
+        }
+    }
+
+    private static func of(_ failure: AgeError) -> LocalizedStringResource {
+        switch failure {
+        case .missingTool, .couldNotStart:
+            return "Envsurance's encryption tool is missing or won't start. Reinstall the app."
+        case .failed(let message):
+            return "The encryption tool stopped: \(message)"
+        case .stopped(_, let signal):
+            return "macOS stopped Envsurance's encryption tool (signal \(String(signal))). Reinstall the app."
+        case .unexpectedOutput:
+            return "The encryption tool answered in a way Envsurance doesn't recognize."
+        case .notPostQuantum:
+            return "That key isn't post quantum, so Envsurance won't use it."
+        case .classicKey:
+            return "That's a classic age key. Envsurance uses post quantum keys only, so make a new key here."
+        case .invalidKey:
+            return "That isn't a key Envsurance can use. Check that you copied the whole key."
+        }
+    }
+}

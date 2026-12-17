@@ -1,0 +1,76 @@
+# apps/macos/project.yml (envsurance)
+# The Xcode project is generated from this file with XcodeGen (scripts/gate.sh does it) and never committed.
+# Settings change here, never in Xcode's project editor: the next generation overwrites them.
+# Paths are relative to this folder, apps/macos.
+name: Envsurance
+
+options:
+  bundleIdPrefix: com.envsurance
+  deploymentTarget:
+    macOS: '15.0'
+  createIntermediateGroups: true
+
+settings:
+  base:
+    MARKETING_VERSION: '0.1.0'
+    CURRENT_PROJECT_VERSION: '1'
+    SWIFT_VERSION: '6.0'
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: 'YES'
+    GCC_TREAT_WARNINGS_AS_ERRORS: 'YES'
+    ENABLE_HARDENED_RUNTIME: 'YES'
+    ENABLE_USER_SCRIPT_SANDBOXING: 'YES'
+    DEAD_CODE_STRIPPING: 'YES'
+    # Ad hoc signing until the Developer ID certificate exists. Releases sign in CI.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: '-'
+    DEVELOPMENT_TEAM: ''
+
+packages:
+  EnvsuranceCore:
+    path: Packages/EnvsuranceCore
+
+targets:
+  Envsurance:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+      # The age helpers, built from age's source by scripts/build-age.sh, which the gate runs first. Xcode
+      # copies them into Contents/Helpers and signs them with the app's identity, keeping the entitlements
+      # and the hardened runtime that build-age.sh signed them with (Config/Helper.entitlements).
+      - path: .build/tools/age/bin/age
+        buildPhase:
+          copyFiles:
+            destination: wrapper
+            subpath: Contents/Helpers
+        attributes: [CodeSignOnCopy]
+      - path: .build/tools/age/bin/age-keygen
+        buildPhase:
+          copyFiles:
+            destination: wrapper
+            subpath: Contents/Helpers
+        attributes: [CodeSignOnCopy]
+    dependencies:
+      - package: EnvsuranceCore
+        product: EnvsuranceCore
+    settings:
+      base:
+        PRODUCT_NAME: Envsurance
+        PRODUCT_BUNDLE_IDENTIFIER: com.envsurance.app
+        GENERATE_INFOPLIST_FILE: 'YES'
+        INFOPLIST_KEY_CFBundleDisplayName: Envsurance
+        INFOPLIST_KEY_LSUIElement: 'YES'
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        INFOPLIST_KEY_NSHumanReadableCopyright: 'Copyright © 2026 Niche Nudge LLC. MIT License.'
+        CODE_SIGN_ENTITLEMENTS: Config/Envsurance.entitlements
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: 'YES'
+      configs:
+        # Xcode adds com.apple.security.get-task-allow, which lets a debugger attach, to every build it signs
+        # for development, and an ad hoc signature counts as one. A Release build carries exactly
+        # Config/Envsurance.entitlements: notarization refuses that entitlement, and the gate checks it.
+        # Debug keeps it, so the app can still be debugged in Xcode.
+        Release:
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: 'NO'
+    scheme:
+      gatherCoverageData: false
