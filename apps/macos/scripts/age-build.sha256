@@ -1,0 +1,9 @@
+# apps/macos/scripts/age-build.sha256 (envsurance)
+# Written by scripts/build-age.sh: the SHA-256 of age and age-keygen, built from age 1.4.0
+# with Go 1.27.5, before signing. Every later build, on any Mac and in CI, has to give the same bytes.
+# Delete this file only after changing the pins in build-age.sh, so the next build records new ones.
+pins age 1.4.0 go 1.27.5
+d4640c5c305e11cfb7a6f25f610922e1af9183fb4825babe73e35b1ab326fba8  age-darwin-amd64
+9f8bcafe1e7e6e38adc74806e72311a6fd6f7e1889cf72aa82b064d8c04a0c8b  age-darwin-arm64
+bd3646ad3601edea8863053f7208ab0e6e7fb98d6f87d707495c86b247d4df9d  age-keygen-darwin-amd64
+08f69352beffa9e04bca09ec90895cd6639bb2d88640e08ac8d3b1af521b0bad  age-keygen-darwin-arm64

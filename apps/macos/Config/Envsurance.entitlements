@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- apps/macos/Config/Envsurance.entitlements (envsurance) -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The App Sandbox: the app reaches nothing outside its container unless the user picks it. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- Keeps the folders the user picked reachable after a restart, through security-scoped bookmarks. -->
+	<key>com.apple.security.files.bookmarks.app-scope</key>
+	<true/>
+	<!-- Reads the folders the user picks in the open panel, writes snapshots into the folder they pick, and
+	     saves the policy PDF where they choose. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+</dict>
+</plist>
