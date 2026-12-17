@@ -46,7 +46,7 @@ If Envsurance helps you, you'll be able to support it through GitHub Sponsors or
 
 ## Build it yourself
 
-You need a Mac with macOS 15 or later, Xcode, and XcodeGen (`brew install xcodegen`). Then, from this folder:
+You need a Mac with macOS 15 or later, Xcode, and Python 3.9 or later. The gate fetches XcodeGen on its first run, at the release this repo pins. Then, from this folder:
 
 ```bash
 bash scripts/gate.sh

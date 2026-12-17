@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/gate.sh · kit: macos/1 · the gate of a Mac app: the same steps on the Mac and in CI
+# scripts/gate.sh · kit: macos/2 · the gate of a Mac app: the same steps on the Mac and in CI
 # Shared file: change it in the skills repo, then run kit/install.sh macos in each project. Never edit it in a project.
 #
 #   bash scripts/gate.sh        from anywhere inside the repo
@@ -7,14 +7,15 @@
 # What it builds and checks is set in scripts/gate.conf, the project's own file:
 #   1. gate_extra, when gate.conf defines it: the project's own checks, first
 #   2. the tests of each Swift package in GATE_PACKAGES, with warnings as errors
-#   3. the Xcode project, generated from GATE_SPEC with XcodeGen
+#   3. the Xcode project, generated from GATE_SPEC with XcodeGen at the release the kit pins
 #   4. a Release build of GATE_SCHEME for Apple silicon and Intel, warnings as errors, signed ad hoc
 #   5. scripts/check-entitlements.sh on the built app: the hardened runtime, the entitlements exactly as
 #      committed, and none for the network when GATE_NO_NETWORK is 1
 #
-# Needs Xcode itself, not only the command line tools, and XcodeGen (brew install xcodegen, or
-# scripts/install-xcodegen.sh as CI does). Signs ad hoc, so no certificate is needed. Writes into
-# .build/ and the generated project, both kept out of Git, and nowhere else.
+# Needs Xcode itself, not only the command line tools. XcodeGen comes from scripts/install-xcodegen.sh,
+# which downloads the pinned release into .build/tools on the first run and checks its SHA-256, so
+# nothing comes from Homebrew. Signs ad hoc, so no certificate is needed. Writes into .build/ and the
+# generated project, both kept out of Git, and nowhere else.
 #
 # Written for the bash that ships with macOS (3.2).
 
@@ -39,12 +40,16 @@ for name in GATE_SPEC GATE_PROJECT GATE_SCHEME GATE_APP GATE_PACKAGES GATE_ENTIT
 
 xcodebuild -version >/dev/null 2>&1 ||
   die 'Xcode is missing or not selected. Install Xcode from the App Store, open it once, then run: sudo xcode-select -s /Applications/Xcode.app'
-command -v xcodegen >/dev/null 2>&1 || die 'XcodeGen is missing. Install it with: brew install xcodegen'
+[ -f scripts/install-xcodegen.sh ] ||
+  die 'scripts/install-xcodegen.sh is missing. Run kit/install.sh macos from the root of the repo.'
+xcodegen_bin=$(bash scripts/install-xcodegen.sh "$ROOT/.build/tools") ||
+  die 'XcodeGen could not be set up. The line above says why.'
+XCODEGEN="$xcodegen_bin/xcodegen"
 
 step 'Tools'
 xcodebuild -version | head -n 1
 swift --version 2>&1 | head -n 1
-xcodegen --version
+"$XCODEGEN" --version
 
 if declare -F gate_extra >/dev/null 2>&1; then
   step 'Checks of the project (gate_extra in scripts/gate.conf)'
@@ -58,7 +63,7 @@ for pkg in $GATE_PACKAGES; do
 done
 
 step "Xcode project from $GATE_SPEC"
-xcodegen generate --spec "$GATE_SPEC" --quiet || die "XcodeGen could not generate the project from $GATE_SPEC"
+"$XCODEGEN" generate --spec "$GATE_SPEC" --quiet || die "XcodeGen could not generate the project from $GATE_SPEC"
 [ -d "$GATE_PROJECT" ] || die "XcodeGen wrote no $GATE_PROJECT. GATE_PROJECT in scripts/gate.conf has to match the name in $GATE_SPEC."
 
 step "Release build of $GATE_SCHEME for Apple silicon and Intel"

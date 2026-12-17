@@ -5,7 +5,7 @@ Thanks for helping. Envsurance is small on purpose, so please open an issue to t
 
 ## Build and test
 
-You need a Mac with macOS 15 or later, Xcode (from the App Store, opened once), and XcodeGen (`brew install xcodegen`). From the repo:
+You need a Mac with macOS 15 or later, Xcode (from the App Store, opened once), and Python 3.9 or later. The gate fetches XcodeGen itself, at the release the repo pins, so there's nothing else to install. From the repo:
 
 ```bash
 bash scripts/gate.sh
@@ -13,7 +13,7 @@ bash scripts/gate.sh
 
 The gate checks that the shared test vectors are current, runs the tests of `Packages/EnvsuranceCore`, generates the Xcode project from `project.yml`, builds the app for Apple silicon and Intel with warnings as errors, and checks the built app's permissions. CI runs the same gate on every pull request.
 
-To work in Xcode, run `xcodegen generate` and open `Envsurance.xcodeproj`. The project is generated, so settings change in `project.yml`.
+To work in Xcode, run the gate once, which generates `Envsurance.xcodeproj`, then open it. After a change to `project.yml`, run the gate again or `.build/tools/xcodegen/bin/xcodegen generate`. The project is generated, so settings change in `project.yml`.
 
 ## What every change keeps
 

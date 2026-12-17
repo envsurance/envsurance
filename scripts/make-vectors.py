@@ -2,18 +2,27 @@
 # scripts/make-vectors.py (envsurance)
 """Writes the shared test vectors of the file rules from the reference implementation.
 
-Python's fnmatch is the reference for patterns, and the rule and scan logic below is the logic of
-the first prototype (envbackup.py, December 2026). Packages/EnvsuranceCore runs the same cases in
-Swift, so the two cannot drift apart without a test failing.
+Python's fnmatch, as Python 3.11 and later read patterns, is the reference for patterns, and the rule
+and scan logic below is the logic of the first prototype (envbackup.py, December 2026).
+Packages/EnvsuranceCore runs the same cases in Swift, so the two cannot drift apart without a test
+failing.
+
+Python 3.9 and 3.10 stop on a range written backwards, such as [z-a], where 3.11 reads it as an
+empty set. So glob_regex below builds the same expressions as 3.11's fnmatch.translate, and the
+script gives the same answers on Python 3.9 and later. Where fnmatch reads every pattern itself,
+each answer is also checked against fnmatch.
 
     python3 scripts/make-vectors.py            writes the vectors file
     python3 scripts/make-vectors.py --check    fails when the committed file is not what this writes
 
-Standard library only. Writes one file in the repo, and temporary folders it removes.
+Python 3.9 or later, standard library only. Writes one file in the repo, and temporary folders it
+removes.
 """
 import fnmatch
+import functools
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -38,7 +47,7 @@ NEVER_FOLDERS = ["node_modules", ".git", ".next", ".nuxt", ".svelte-kit", ".turb
                  ".terraform", "coverage"]
 MAX_FILE_BYTES = 1024 * 1024
 
-# Pattern and text pairs. The answer comes from fnmatch.fnmatchcase, the reference.
+# Pattern and text pairs. The answer comes from matches(): fnmatch.fnmatchcase as Python 3.11 reads patterns.
 GLOBS = [
     (".env", ".env"), (".env", ".env.local"), (".env.*", ".env.local"), (".env.*", ".env"),
     ("*.env", "prod.env"), ("*.env", ".env"), ("*.env", "prod.env.bak"),
@@ -141,6 +150,99 @@ SCANS = [
 ]
 
 
+def set_end(pattern, i):
+    """Where the set whose [ sits just before pattern[i] closes, or -1 when it never closes."""
+    j = i
+    if j < len(pattern) and pattern[j] == "!":
+        j += 1
+    if j < len(pattern) and pattern[j] == "]":
+        j += 1
+    while j < len(pattern) and pattern[j] != "]":
+        j += 1
+    return j if j < len(pattern) else -1
+
+
+def set_expression(pattern, i, j):
+    """The expression for the set pattern[i:j], the text between [ and ], as Python 3.11 writes it."""
+    body = pattern[i:j]
+    if "-" not in body:
+        inner = body.replace("\\", "\\\\")
+    else:
+        # Cut at each - that makes a range. A - first in the set, or right after a range, is a character.
+        pieces = []
+        start = i
+        k = i + 2 if pattern[i] == "!" else i + 1
+        while True:
+            k = pattern.find("-", k, j)
+            if k < 0:
+                break
+            pieces.append(pattern[start:k])
+            start = k + 1
+            k += 3
+        if start < j:
+            pieces.append(pattern[start:j])
+        else:
+            pieces[-1] += "-"
+        # A range written backwards holds nothing: both of its ends go.
+        for k in range(len(pieces) - 1, 0, -1):
+            if pieces[k - 1][-1] > pieces[k][0]:
+                pieces[k - 1] = pieces[k - 1][:-1] + pieces[k][1:]
+                del pieces[k]
+        inner = "-".join(p.replace("\\", "\\\\").replace("-", "\\-") for p in pieces)
+    inner = re.sub(r"([&~|])", r"\\\1", inner)
+    if not inner:
+        return "(?!)"
+    if inner == "!":
+        return "."
+    if inner[0] == "!":
+        inner = "^" + inner[1:]
+    elif inner[0] in "^[":
+        inner = "\\" + inner
+    return "[" + inner + "]"
+
+
+@functools.lru_cache(maxsize=None)
+def glob_regex(pattern):
+    """The expression of a pattern: * any text, ? one character, [...] one character of a set,
+    [!...] one character outside it, anything else as written."""
+    parts = []
+    i = 0
+    while i < len(pattern):
+        c = pattern[i]
+        i += 1
+        if c == "*":
+            if not parts or parts[-1] != ".*":
+                parts.append(".*")
+        elif c == "?":
+            parts.append(".")
+        elif c == "[" and set_end(pattern, i) >= 0:
+            j = set_end(pattern, i)
+            parts.append(set_expression(pattern, i, j))
+            i = j + 1
+        else:
+            parts.append(re.escape(c))
+    return re.compile("(?s:" + "".join(parts) + ")\\Z")
+
+
+def _fnmatch_reads_every_pattern():
+    try:
+        re.compile(fnmatch.translate("[z-a]"))
+    except re.error:
+        return False
+    return True
+
+
+FNMATCH_READS_EVERY_PATTERN = _fnmatch_reads_every_pattern()
+
+
+def matches(text, pattern):
+    """Whether text matches pattern, upper and lower case taken as written."""
+    answer = glob_regex(pattern).match(text) is not None
+    if FNMATCH_READS_EVERY_PATTERN and fnmatch.fnmatchcase(text, pattern) != answer:
+        sys.exit("make-vectors: fnmatch and glob_regex disagree on the pattern %r against %r" % (pattern, text))
+    return answer
+
+
 def parse_rules(text):
     """(saves, is_folder, pattern, depth) for every rule line, as the prototype reads them."""
     rules = []
@@ -167,7 +269,7 @@ def compile_rules(text):
 
 def hit(rule, parts):
     pattern, depth = rule
-    return len(parts) >= depth and fnmatch.fnmatchcase("/".join(parts[-depth:]), pattern)
+    return len(parts) >= depth and matches("/".join(parts[-depth:]), pattern)
 
 
 def scan(roots, rules):
@@ -215,7 +317,7 @@ def run_scan(case):
 
 def build():
     return {
-        "globs": [{"pattern": p, "text": t, "match": fnmatch.fnmatchcase(t, p)} for p, t in GLOBS],
+        "globs": [{"pattern": p, "text": t, "match": matches(t, p)} for p, t in GLOBS],
         "rules": [{"text": text,
                    "parsed": [{"saves": s, "folder": f, "pattern": p, "depth": d} for s, f, p, d in parse_rules(text)]}
                   for text in RULE_TEXTS],

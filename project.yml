@@ -49,5 +49,12 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Config/Envsurance.entitlements
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_APPROACHABLE_CONCURRENCY: 'YES'
+      configs:
+        # Xcode adds com.apple.security.get-task-allow, which lets a debugger attach, to every build it signs
+        # for development, and an ad hoc signature counts as one. A Release build carries exactly
+        # Config/Envsurance.entitlements: notarization refuses that entitlement, and the gate checks it.
+        # Debug keeps it, so the app can still be debugged in Xcode.
+        Release:
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: 'NO'
     scheme:
       gatherCoverageData: false

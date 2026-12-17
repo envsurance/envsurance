@@ -1,9 +1,9 @@
-# .github/workflows/ci.yml · kit: macos/1 · the gate of a Mac app on every pull request and every push to main
+# .github/workflows/ci.yml · kit: macos/2 · the gate of a Mac app on every pull request and every push to main
 # A starting point: once kit/install.sh has placed it, it is the project's own file.
 #
-# One job on GitHub's macOS runner: XcodeGen at the release and SHA-256 that scripts/install-xcodegen.sh
-# pins, then scripts/gate.sh, the same gate as on the Mac. Standard runners cost nothing on a public
-# repo. On a private repo every macOS minute counts ten times against the plan's free minutes.
+# One job on GitHub's macOS runner: scripts/gate.sh, the same gate as on the Mac, which fetches XcodeGen
+# at the release and SHA-256 that scripts/install-xcodegen.sh pins. Standard runners cost nothing on a
+# public repo. On a private repo every macOS minute counts ten times against the plan's free minutes.
 # The job reads the repo and needs no secret.
 name: CI
 
@@ -37,9 +37,6 @@ jobs:
         run: |
           xcodebuild -version
           swift --version
-
-      - name: Install XcodeGen (pinned release, checked by its SHA-256)
-        run: bash scripts/install-xcodegen.sh "$RUNNER_TEMP/xcodegen" >> "$GITHUB_PATH"
 
       - name: Gate
         run: bash scripts/gate.sh
