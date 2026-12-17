@@ -1,0 +1,852 @@
+{
+  "globs": [
+    {
+      "pattern": ".env",
+      "text": ".env",
+      "match": true
+    },
+    {
+      "pattern": ".env",
+      "text": ".env.local",
+      "match": false
+    },
+    {
+      "pattern": ".env.*",
+      "text": ".env.local",
+      "match": true
+    },
+    {
+      "pattern": ".env.*",
+      "text": ".env",
+      "match": false
+    },
+    {
+      "pattern": "*.env",
+      "text": "prod.env",
+      "match": true
+    },
+    {
+      "pattern": "*.env",
+      "text": ".env",
+      "match": true
+    },
+    {
+      "pattern": "*.env",
+      "text": "prod.env.bak",
+      "match": false
+    },
+    {
+      "pattern": "*.pem",
+      "text": "cert.pem",
+      "match": true
+    },
+    {
+      "pattern": "*.pem",
+      "text": "keys/cert.pem",
+      "match": true
+    },
+    {
+      "pattern": "*.pem",
+      "text": "cert.pem.txt",
+      "match": false
+    },
+    {
+      "pattern": "service-account*.json",
+      "text": "service-account.json",
+      "match": true
+    },
+    {
+      "pattern": "service-account*.json",
+      "text": "service-account-prod.json",
+      "match": true
+    },
+    {
+      "pattern": "service-account*.json",
+      "text": "my-service-account.json",
+      "match": false
+    },
+    {
+      "pattern": "client_secret*.json",
+      "text": "client_secret_123.json",
+      "match": true
+    },
+    {
+      "pattern": "*-credentials.json",
+      "text": "aws-credentials.json",
+      "match": true
+    },
+    {
+      "pattern": "*-credentials.json",
+      "text": "credentials.json",
+      "match": false
+    },
+    {
+      "pattern": "googleservice-info.plist",
+      "text": "googleservice-info.plist",
+      "match": true
+    },
+    {
+      "pattern": "?.env",
+      "text": "a.env",
+      "match": true
+    },
+    {
+      "pattern": "?.env",
+      "text": "ab.env",
+      "match": false
+    },
+    {
+      "pattern": "?.env",
+      "text": ".env",
+      "match": false
+    },
+    {
+      "pattern": "??",
+      "text": "ab",
+      "match": true
+    },
+    {
+      "pattern": "??",
+      "text": "a",
+      "match": false
+    },
+    {
+      "pattern": "[abc].env",
+      "text": "b.env",
+      "match": true
+    },
+    {
+      "pattern": "[abc].env",
+      "text": "d.env",
+      "match": false
+    },
+    {
+      "pattern": "[!abc].env",
+      "text": "d.env",
+      "match": true
+    },
+    {
+      "pattern": "[!abc].env",
+      "text": "a.env",
+      "match": false
+    },
+    {
+      "pattern": "[a-c]x",
+      "text": "bx",
+      "match": true
+    },
+    {
+      "pattern": "[a-c]x",
+      "text": "dx",
+      "match": false
+    },
+    {
+      "pattern": "[!a-c]x",
+      "text": "dx",
+      "match": true
+    },
+    {
+      "pattern": "[!a-c]x",
+      "text": "ax",
+      "match": false
+    },
+    {
+      "pattern": "[]]",
+      "text": "]",
+      "match": true
+    },
+    {
+      "pattern": "[]a]",
+      "text": "a",
+      "match": true
+    },
+    {
+      "pattern": "[!]]",
+      "text": "a",
+      "match": true
+    },
+    {
+      "pattern": "[!]]",
+      "text": "]",
+      "match": false
+    },
+    {
+      "pattern": "[!]",
+      "text": "a",
+      "match": false
+    },
+    {
+      "pattern": "[!]",
+      "text": "!",
+      "match": false
+    },
+    {
+      "pattern": "[",
+      "text": "[",
+      "match": true
+    },
+    {
+      "pattern": "[abc",
+      "text": "[abc",
+      "match": true
+    },
+    {
+      "pattern": "a[",
+      "text": "a[",
+      "match": true
+    },
+    {
+      "pattern": "[]",
+      "text": "[]",
+      "match": true
+    },
+    {
+      "pattern": "[-a]",
+      "text": "-",
+      "match": true
+    },
+    {
+      "pattern": "[-a]",
+      "text": "a",
+      "match": true
+    },
+    {
+      "pattern": "[a-]",
+      "text": "-",
+      "match": true
+    },
+    {
+      "pattern": "[a-]",
+      "text": "b",
+      "match": false
+    },
+    {
+      "pattern": "[z-a]",
+      "text": "z",
+      "match": false
+    },
+    {
+      "pattern": "[z-a]",
+      "text": "m",
+      "match": false
+    },
+    {
+      "pattern": "[!z-a]",
+      "text": "q",
+      "match": true
+    },
+    {
+      "pattern": "[a--z]",
+      "text": "z",
+      "match": true
+    },
+    {
+      "pattern": "[a--z]",
+      "text": "a",
+      "match": false
+    },
+    {
+      "pattern": "[a--z]",
+      "text": "-",
+      "match": false
+    },
+    {
+      "pattern": "[a-c-e]",
+      "text": "b",
+      "match": true
+    },
+    {
+      "pattern": "[a-c-e]",
+      "text": "-",
+      "match": true
+    },
+    {
+      "pattern": "[a-c-e]",
+      "text": "e",
+      "match": true
+    },
+    {
+      "pattern": "[a-c-e]",
+      "text": "d",
+      "match": false
+    },
+    {
+      "pattern": "[ba-a]",
+      "text": "a",
+      "match": true
+    },
+    {
+      "pattern": "[ba-a]",
+      "text": "b",
+      "match": true
+    },
+    {
+      "pattern": "[zb-a]",
+      "text": "z",
+      "match": true
+    },
+    {
+      "pattern": "[zb-a]",
+      "text": "b",
+      "match": false
+    },
+    {
+      "pattern": "*",
+      "text": "",
+      "match": true
+    },
+    {
+      "pattern": "*",
+      "text": "anything/at/all",
+      "match": true
+    },
+    {
+      "pattern": "**",
+      "text": "x",
+      "match": true
+    },
+    {
+      "pattern": "",
+      "text": "",
+      "match": true
+    },
+    {
+      "pattern": "",
+      "text": "a",
+      "match": false
+    },
+    {
+      "pattern": "a*b*c",
+      "text": "axxbyyc",
+      "match": true
+    },
+    {
+      "pattern": "a*b*c",
+      "text": "axxbyy",
+      "match": false
+    },
+    {
+      "pattern": "*a",
+      "text": "aaa",
+      "match": true
+    },
+    {
+      "pattern": "a*a",
+      "text": "a",
+      "match": false
+    },
+    {
+      "pattern": "a*a",
+      "text": "aa",
+      "match": true
+    },
+    {
+      "pattern": "*x*",
+      "text": "abc",
+      "match": false
+    },
+    {
+      "pattern": "*.*",
+      "text": "a.b.c",
+      "match": true
+    },
+    {
+      "pattern": "config/*.json",
+      "text": "config/app.json",
+      "match": true
+    },
+    {
+      "pattern": "config/*.json",
+      "text": "app.json",
+      "match": false
+    },
+    {
+      "pattern": "supabase/.env",
+      "text": "supabase/.env",
+      "match": true
+    },
+    {
+      "pattern": "apps/*/.env.local",
+      "text": "apps/web/.env.local",
+      "match": true
+    },
+    {
+      "pattern": "apps/*/.env.local",
+      "text": "apps/web/x/.env.local",
+      "match": true
+    },
+    {
+      "pattern": "a+b",
+      "text": "a+b",
+      "match": true
+    },
+    {
+      "pattern": "a.b",
+      "text": "axb",
+      "match": false
+    },
+    {
+      "pattern": "(x)",
+      "text": "(x)",
+      "match": true
+    },
+    {
+      "pattern": "a\\b",
+      "text": "a\\b",
+      "match": true
+    },
+    {
+      "pattern": "a|b",
+      "text": "a",
+      "match": false
+    },
+    {
+      "pattern": "^a$",
+      "text": "^a$",
+      "match": true
+    },
+    {
+      "pattern": "{a,b}",
+      "text": "a",
+      "match": false
+    },
+    {
+      "pattern": "{a,b}",
+      "text": "{a,b}",
+      "match": true
+    },
+    {
+      "pattern": "[&&]",
+      "text": "&",
+      "match": true
+    },
+    {
+      "pattern": "[~]",
+      "text": "~",
+      "match": true
+    },
+    {
+      "pattern": "café*",
+      "text": "café.env",
+      "match": true
+    },
+    {
+      "pattern": "caf?.env",
+      "text": "café.env",
+      "match": true
+    },
+    {
+      "pattern": "ü*",
+      "text": "über",
+      "match": true
+    }
+  ],
+  "rules": [
+    {
+      "text": "# Which files to save\n\n.env\n.env.*\n*.env\n\n# Never\n!*.example\n!node_modules/\n",
+      "parsed": [
+        {
+          "saves": true,
+          "folder": false,
+          "pattern": ".env",
+          "depth": 1
+        },
+        {
+          "saves": true,
+          "folder": false,
+          "pattern": ".env.*",
+          "depth": 1
+        },
+        {
+          "saves": true,
+          "folder": false,
+          "pattern": "*.env",
+          "depth": 1
+        },
+        {
+          "saves": false,
+          "folder": false,
+          "pattern": "*.example",
+          "depth": 1
+        },
+        {
+          "saves": false,
+          "folder": true,
+          "pattern": "node_modules",
+          "depth": 1
+        }
+      ]
+    },
+    {
+      "text": "  .ENV.Local  \n\t!Secrets/\n**/supabase/.env\n**/**/x\n/config/*.json/\n",
+      "parsed": [
+        {
+          "saves": true,
+          "folder": false,
+          "pattern": ".env.local",
+          "depth": 1
+        },
+        {
+          "saves": false,
+          "folder": true,
+          "pattern": "secrets",
+          "depth": 1
+        },
+        {
+          "saves": true,
+          "folder": false,
+          "pattern": "supabase/.env",
+          "depth": 2
+        },
+        {
+          "saves": true,
+          "folder": false,
+          "pattern": "x",
+          "depth": 1
+        },
+        {
+          "saves": true,
+          "folder": true,
+          "pattern": "config/*.json",
+          "depth": 2
+        }
+      ]
+    },
+    {
+      "text": "!!double\n! spaced\n!\n/\n**/\n#comment\n   # indented comment\n",
+      "parsed": [
+        {
+          "saves": false,
+          "folder": false,
+          "pattern": "double",
+          "depth": 1
+        },
+        {
+          "saves": false,
+          "folder": false,
+          "pattern": "spaced",
+          "depth": 1
+        }
+      ]
+    },
+    {
+      "text": "a\r\nb/\r\n!c\r\n",
+      "parsed": [
+        {
+          "saves": true,
+          "folder": false,
+          "pattern": "a",
+          "depth": 1
+        },
+        {
+          "saves": true,
+          "folder": true,
+          "pattern": "b",
+          "depth": 1
+        },
+        {
+          "saves": false,
+          "folder": false,
+          "pattern": "c",
+          "depth": 1
+        }
+      ]
+    },
+    {
+      "text": "deep/er/still/\nsecrets/\n!old-project/\n!apps/legacy/\n",
+      "parsed": [
+        {
+          "saves": true,
+          "folder": true,
+          "pattern": "deep/er/still",
+          "depth": 3
+        },
+        {
+          "saves": true,
+          "folder": true,
+          "pattern": "secrets",
+          "depth": 1
+        },
+        {
+          "saves": false,
+          "folder": true,
+          "pattern": "old-project",
+          "depth": 1
+        },
+        {
+          "saves": false,
+          "folder": true,
+          "pattern": "apps/legacy",
+          "depth": 2
+        }
+      ]
+    },
+    {
+      "text": "Über.env\nCAFÉ/\n",
+      "parsed": [
+        {
+          "saves": true,
+          "folder": false,
+          "pattern": "über.env",
+          "depth": 1
+        },
+        {
+          "saves": true,
+          "folder": true,
+          "pattern": "café",
+          "depth": 1
+        }
+      ]
+    }
+  ],
+  "scans": [
+    {
+      "name": "presets in projects, with folders that are never entered",
+      "rules": ".env\n.env.*\n*.env\n*.pem\n!*.example\n!*.sample\n!node_modules/\n!.git/\n",
+      "roots": [
+        ""
+      ],
+      "dirs": [
+        "empty"
+      ],
+      "files": {
+        "app/.env": 5,
+        "app/.env.local": 7,
+        "app/.env.example": 3,
+        "app/prod.env": 2,
+        "app/node_modules/pkg/.env": 4,
+        "app/.git/.env": 4,
+        "api/certs/server.pem": 9,
+        "api/README.md": 6,
+        "api/.env.sample": 1
+      },
+      "links": {},
+      "selected": [
+        "api/certs/server.pem",
+        "app/.env",
+        "app/.env.local",
+        "app/prod.env"
+      ]
+    },
+    {
+      "name": "a folder saved whole, where never rules still win",
+      "rules": "secrets/\n!*.example\n",
+      "roots": [
+        ""
+      ],
+      "dirs": [],
+      "files": {
+        "app/secrets/a.txt": 1,
+        "app/secrets/deep/b.json": 1,
+        "app/secrets/c.example": 1,
+        "app/other/a.txt": 1,
+        "secrets/top.txt": 1,
+        "app/notsecrets/x.txt": 1
+      },
+      "links": {},
+      "selected": [
+        "app/secrets/a.txt",
+        "app/secrets/deep/b.json",
+        "secrets/top.txt"
+      ]
+    },
+    {
+      "name": "patterns with a slash match the end of the path",
+      "rules": "supabase/.env\napps/*/.env.local\n",
+      "roots": [
+        ""
+      ],
+      "dirs": [],
+      "files": {
+        "proj/supabase/.env": 1,
+        "proj/.env": 1,
+        "proj/supabase/x/.env": 1,
+        "apps/web/.env.local": 1,
+        "apps/web/x/.env.local": 1,
+        "x/apps/api/.env.local": 1
+      },
+      "links": {},
+      "selected": [
+        "apps/web/.env.local",
+        "proj/supabase/.env",
+        "x/apps/api/.env.local"
+      ]
+    },
+    {
+      "name": "never folders by name and by path",
+      "rules": ".env\n!old-project/\n!apps/legacy/\n",
+      "roots": [
+        ""
+      ],
+      "dirs": [],
+      "files": {
+        "old-project/.env": 1,
+        "work/old-project/.env": 1,
+        "apps/legacy/.env": 1,
+        "apps/new/.env": 1,
+        "legacy/.env": 1,
+        "x/apps/legacy/.env": 1
+      },
+      "links": {},
+      "selected": [
+        "apps/new/.env",
+        "legacy/.env"
+      ]
+    },
+    {
+      "name": "upper and lower case count as the same",
+      "rules": ".env\n*.PEM\n!NODE_MODULES/\n",
+      "roots": [
+        ""
+      ],
+      "dirs": [],
+      "files": {
+        "A/.ENV": 1,
+        "b/Key.pem": 1,
+        "c/Node_Modules/.env": 1,
+        "d/.Env": 1
+      },
+      "links": {},
+      "selected": [
+        "A/.ENV",
+        "b/Key.pem",
+        "d/.Env"
+      ]
+    },
+    {
+      "name": "symbolic links are never followed and never selected",
+      "rules": ".env\n*.pem\n",
+      "roots": [
+        ""
+      ],
+      "dirs": [],
+      "files": {
+        "real/.env": 1,
+        "elsewhere/inner/.env": 1
+      },
+      "links": {
+        "app/.env": "../real/.env",
+        "app/linked": "../elsewhere",
+        "app/broken.pem": "missing.pem"
+      },
+      "selected": [
+        "elsewhere/inner/.env",
+        "real/.env"
+      ]
+    },
+    {
+      "name": "overlapping watched folders give each file once",
+      "rules": ".env\n",
+      "roots": [
+        "",
+        "app",
+        "app/sub"
+      ],
+      "dirs": [],
+      "files": {
+        "app/.env": 1,
+        "app/sub/.env": 1,
+        "top/.env": 1
+      },
+      "links": {},
+      "selected": [
+        "app/.env",
+        "app/sub/.env",
+        "top/.env"
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "id": "env",
+      "title": ".env files",
+      "patterns": [
+        ".env",
+        ".env.*",
+        "*.env"
+      ]
+    },
+    {
+      "id": "secrets",
+      "title": "Local dev secrets",
+      "patterns": [
+        ".dev.vars",
+        ".envrc",
+        ".secrets",
+        "secrets.json",
+        "secrets.yml",
+        "secrets.yaml",
+        "secrets.toml"
+      ]
+    },
+    {
+      "id": "keys",
+      "title": "Keys and certificates",
+      "patterns": [
+        "*.pem",
+        "*.key",
+        "*.p8",
+        "*.p12",
+        "*.pfx",
+        "*.jks",
+        "*.keystore"
+      ]
+    },
+    {
+      "id": "registries",
+      "title": "Package registry logins",
+      "patterns": [
+        ".npmrc",
+        ".yarnrc.yml",
+        ".pypirc"
+      ]
+    },
+    {
+      "id": "cloud",
+      "title": "Cloud and Firebase credentials",
+      "patterns": [
+        "service-account*.json",
+        "google-services.json",
+        "GoogleService-Info.plist",
+        "credentials.json",
+        "*-credentials.json",
+        "client_secret*.json"
+      ]
+    },
+    {
+      "id": "terraform",
+      "title": "Terraform variables",
+      "patterns": [
+        "*.tfvars"
+      ]
+    }
+  ],
+  "neverFiles": [
+    "*.example",
+    "*.sample",
+    "*.template"
+  ],
+  "neverFolders": [
+    "node_modules",
+    ".git",
+    ".next",
+    ".nuxt",
+    ".svelte-kit",
+    ".turbo",
+    ".cache",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "dist",
+    "build",
+    "out",
+    "vendor",
+    "Pods",
+    "DerivedData",
+    ".gradle",
+    "target",
+    ".terraform",
+    "coverage"
+  ],
+  "maxFileBytes": 1048576
+}

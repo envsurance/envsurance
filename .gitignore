@@ -1,0 +1,25 @@
+# .gitignore (envsurance)
+
+# macOS
+.DS_Store
+
+# Swift packages and everything the gate builds
+.build/
+.swiftpm/
+
+# Xcode: the project is generated from project.yml and never committed
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+
+# release files
+*.dmg
+
+# secrets never belong in this repo
+.env
+.env.*
+*.pem
+*.p8
+*.p12
+*.key
