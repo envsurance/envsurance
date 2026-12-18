@@ -1,0 +1,79 @@
+# .github/workflows/codeql.yml (envsurance)
+# CodeQL code scanning, on every push to main and once a week, for the Swift of the Mac app, the Python of the
+# command line version and the shared rules, and the workflows themselves. Findings appear under the repo's
+# Security tab, Code scanning.
+#
+# Swift is analyzed while it is built, so its job runs the Mac app's gate (apps/macos/scripts/gate.sh) on a
+# macOS runner, with the same cache of built tools as .github/workflows/macos.yml. Python and the workflows
+# are read without a build. Each job may write findings to code scanning and nothing else, and needs no secret.
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Mondays at 04:27 UTC.
+    - cron: '27 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: analyze (${{ matrix.language }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: swift
+            runner: macos-26
+            build-mode: manual
+          - language: python
+            runner: ubuntu-24.04
+            build-mode: none
+          - language: actions
+            runner: ubuntu-24.04
+            build-mode: none
+    steps:
+      # Actions are pinned to a commit; the comment names the release that commit is. Dependabot updates both.
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      - name: Restore the tools the gate built before
+        if: matrix.language == 'swift'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            apps/macos/.build/tools/xcodegen
+            apps/macos/.build/tools/age/thin
+            apps/macos/.build/tools/age/.built
+          key: >-
+            macos-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/macos/scripts/install-xcodegen.sh',
+            'apps/macos/scripts/build-age.sh', 'apps/macos/Config/Helper.entitlements') }}
+
+      - name: Build the Mac app through its gate
+        if: matrix.language == 'swift'
+        run: bash apps/macos/scripts/gate.sh
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}

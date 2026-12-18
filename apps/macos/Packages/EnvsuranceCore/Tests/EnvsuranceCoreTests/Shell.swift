@@ -17,8 +17,9 @@ enum Shell {
         let process = Process()
         process.executableURL = URL(filePath: tool)
         process.arguments = arguments
-        // A UTF-8 locale, as in Terminal, so tar reads and prints names beyond ASCII the same everywhere.
-        process.environment = ["LC_ALL": "en_US.UTF-8", "PATH": "/usr/bin:/bin"]
+        // A UTF-8 locale, as in Terminal, so tar reads and prints names beyond ASCII the same everywhere. And no
+        // AppleDouble files: tar on macOS would otherwise add a `._` file for each file with extended attributes.
+        process.environment = ["LC_ALL": "en_US.UTF-8", "PATH": "/usr/bin:/bin", "COPYFILE_DISABLE": "1"]
         let output = Pipe()
         let errors = Pipe()
         process.standardOutput = output

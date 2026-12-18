@@ -4,21 +4,50 @@ import EnvsuranceCore
 import Observation
 import OSLog
 
-/// The app's state: the settings, where they are saved, and Back Up Now.
+/// The app's state and its work: the settings and where they are saved, the checks that back up on schedule,
+/// the watcher that tells when files change, and new files and projects.
 @Observable
 final class AppModel {
     /// What the app keeps between launches.
     private(set) var settings: Settings
     /// A problem with the settings file, shown at the top of setup and of Settings.
     private(set) var settingsProblem: LocalizedStringResource?
-    /// The state of Back Up Now, for the menu.
+    /// The state of the last check, for the menu.
     private(set) var backup: BackupState = .idle
+    /// The time the menu's "2 minutes ago" counts from. It moves every 30 seconds, so the menu stays current.
+    private(set) var now = Date()
+    /// Projects and folders found since the last time the user decided, waiting for the user. Their files stay
+    /// out of every backup until the user includes them.
+    private(set) var waiting: [WaitingGroup] = []
 
     /// Where the settings are saved, or nil when the app cannot reach its own folder.
     private let store: SettingsStore?
     /// True when the settings file comes from a later version of the app: this one then changes nothing.
     private let isReadOnly: Bool
     private let logger = Logger(subsystem: "com.envsurance.app", category: "app")
+
+    private let watcher = FolderWatcher()
+    /// The watched folders' scopes, open while the watcher watches them.
+    @ObservationIgnored private var watchAccess: FolderAccess?
+    /// What the watcher watches, to tell when that changes.
+    @ObservationIgnored private var watched: WatchedChoices?
+    @ObservationIgnored private var changeFilter: ChangeFilter?
+    /// When a file that matters last changed, as the watcher saw it.
+    @ObservationIgnored private var lastChange: Date?
+    /// When a check that failed is tried again, or nil after a check that went well.
+    @ObservationIgnored private var retryAt: Date?
+    /// Set when a check is wanted as soon as the running one ends.
+    @ObservationIgnored private var checkRequested = false
+    /// The reason of the last failure a notification was posted for, so the same failure is told once.
+    @ObservationIgnored private var toldFailure: String?
+    @ObservationIgnored private var started = false
+
+    /// How long a failed check waits before it is tried again.
+    private static let retryDelay: TimeInterval = 900
+    /// How often the app looks at the clock: the menu's times and the schedule move at this pace.
+    private static let tick: Duration = .seconds(30)
+    /// How many snapshots the menu lists under Recent Backups.
+    static let recentCount = 8
 
     init() {
         var settings = Settings()
@@ -59,6 +88,55 @@ final class AppModel {
         !settings.setupComplete
     }
 
+    /// This Mac's snapshots, newest first, for the menu.
+    var recentBackups: [BackupRecord] {
+        Array(settings.history.reversed().prefix(AppModel.recentCount))
+    }
+
+    /// Where a restore reads backups and puts files back, once setup has chosen them.
+    var restorePlaces: RestoreModel.Places? {
+        guard let destination = settings.destination else {
+            return nil
+        }
+        return RestoreModel.Places(
+            backupFolder: destination.folder,
+            macFolderName: destination.macFolderName,
+            folders: settings.folders,
+            recipient: settings.recipient
+        )
+    }
+
+    // MARK: Starting
+
+    /// Starts the work that runs while the app is open: the clock, the watcher and the first check. Runs once.
+    func start() {
+        guard !started else {
+            return
+        }
+        started = true
+        if settings.history.isEmpty, let last = settings.lastBackup {
+            // Settings from before the history existed: the last snapshot starts it.
+            update { $0.remember(last) }
+        }
+        Task {
+            await followChanges()
+        }
+        Task {
+            await keepTime()
+        }
+        Task {
+            await refreshWatching()
+            await checkIfDue()
+        }
+    }
+
+    /// Looks at the schedule right away, as after the Mac wakes: a check missed while it slept runs now.
+    func wake() {
+        Task {
+            await checkIfDue()
+        }
+    }
+
     // MARK: Settings
 
     /// Changes the settings and saves them.
@@ -79,6 +157,9 @@ final class AppModel {
             settings.destination = editor.destination
             settings.schedule = editor.schedule
         }
+        Task {
+            await refreshWatching()
+        }
     }
 
     /// Turns the failure notification on or off. Turning it on asks macOS for permission first, and returns
@@ -90,6 +171,17 @@ final class AppModel {
             }
         }
         update { $0.notifyOnFailure = on }
+        return true
+    }
+
+    /// Turns the notifications about new files and projects on or off, asking macOS for permission first.
+    func setNotifyAboutArrivals(_ on: Bool) async -> Bool {
+        if on {
+            guard await Notifier.requestPermission() else {
+                return false
+            }
+        }
+        update { $0.notifyAboutArrivals = on }
         return true
     }
 
@@ -105,63 +197,94 @@ final class AppModel {
         }
     }
 
-    // MARK: Backups
+    // MARK: Setup
 
     /// Finishes setup: takes the editor's choices and the confirmed key, and saves the first snapshot. Setup
     /// counts as finished only once that snapshot is saved.
     func finishSetup(with editor: PlanEditor, recipient: String) async throws -> BackupOutcome {
         apply(editor)
         update { $0.recipient = recipient }
-        let outcome = try await runBackup(previousFingerprint: nil)
-        update { $0.setupComplete = true }
-        return outcome
+        backup = .running
+        let date = Date()
+        do {
+            let outcome = try await runBackup(previousFingerprint: nil, date: date)
+            update { settings in
+                settings.setupComplete = true
+                settings.lastCheck = date
+            }
+            backup = .idle
+            await refreshWatching()
+            return outcome
+        } catch {
+            backup = .idle
+            throw error
+        }
     }
+
+    // MARK: Checks
 
     /// Back Up Now, from the menu.
     func backUpNow() async {
+        guard !needsSetup else {
+            return
+        }
+        guard !backup.isRunning else {
+            checkRequested = true
+            return
+        }
+        await check()
+    }
+
+    /// Runs a check when the schedule, a failed check's retry or a request says one is due.
+    func checkIfDue() async {
         guard !needsSetup, !backup.isRunning else {
             return
         }
+        let date = Date()
+        let isRetry = retryAt.map { date >= $0 } ?? false
+        let isDue = settings.schedule.isDue(now: date, lastCheck: settings.lastCheck, lastChange: lastChange)
+        guard checkRequested || isRetry || isDue else {
+            return
+        }
+        await check()
+    }
+
+    /// One check: backs up what changed, takes note of new files and projects, and tells the user what needs
+    /// them. The time it starts is saved first, so a check is never run twice for the same reason.
+    private func check() async {
+        checkRequested = false
         backup = .running
+        let date = Date()
+        update { $0.lastCheck = date }
         do {
-            let outcome = try await runBackup(previousFingerprint: settings.lastBackup?.fingerprint)
+            let outcome = try await runBackup(previousFingerprint: settings.lastBackup?.fingerprint, date: date)
+            retryAt = nil
+            toldFailure = nil
             switch outcome {
             case .saved:
                 backup = .idle
             case .unchanged:
-                backup = .unchanged(Date())
+                backup = .unchanged(date)
             }
         } catch {
             let reason = ErrorText.of(error)
             logger.error("A backup failed: \(String(describing: error), privacy: .private)")
             backup = .failed(reason)
-            if settings.notifyOnFailure {
+            retryAt = Date().addingTimeInterval(AppModel.retryDelay)
+            let words = String(localized: reason)
+            if settings.notifyOnFailure, toldFailure != words {
+                toldFailure = words
                 await Notifier.postBackupFailed(reason)
             }
         }
-    }
-
-    /// Opens this Mac's snapshot folder in Finder, or the folder the user picked when there is no snapshot yet.
-    func openBackupFolder() {
-        guard let destination = settings.destination else {
-            return
-        }
-        do {
-            let access = try FolderAccess.open([destination.folder])
-            defer { access.close() }
-            guard let picked = access.url(for: destination.folder.id) else {
-                return
-            }
-            let folder = destination.snapshotFolder(in: picked)
-            let exists = FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
-            NSWorkspace.shared.open(exists ? folder : picked)
-        } catch {
-            backup = .failed(ErrorText.of(error))
+        now = Date()
+        if checkRequested {
+            await check()
         }
     }
 
     /// One backup with the saved settings. Every folder's scope stays open until the backup has finished.
-    private func runBackup(previousFingerprint: String?) async throws -> BackupOutcome {
+    private func runBackup(previousFingerprint: String?, date: Date) async throws -> BackupOutcome {
         guard let destination = settings.destination else {
             throw AppProblem.noDestination
         }
@@ -185,13 +308,236 @@ final class AppModel {
             snapshotFolder: destination.snapshotFolder(in: picked),
             recipient: recipient,
             previousFingerprint: previousFingerprint,
-            date: Date()
+            date: date,
+            knownFiles: settings.knownFiles,
+            knownGroups: settings.knownGroups,
+            knownFolders: settings.knownFolders
         )
         let outcome = try await BackupRunner(age: AgeTool(folder: Helpers.folder)).run(request)
-        if case .saved(let record, _) = outcome {
-            update { $0.lastBackup = record }
+        let notes: BackupNotes
+        switch outcome {
+        case .saved(let record, let saved):
+            notes = saved
+            update { settings in
+                settings.lastBackup = record
+                settings.remember(record)
+            }
+        case .unchanged(_, _, let unchanged):
+            notes = unchanged
         }
+        await take(notes.arrivals)
         return outcome
+    }
+
+    /// Remembers what a check found and tells the user about what is new: the files backed up for the first
+    /// time, and each project or folder that waits, once.
+    private func take(_ arrivals: Arrivals) async {
+        let waitingKeys = Set(arrivals.waiting.map(\.group.key))
+        let fresh = arrivals.waiting.filter { !settings.announcedGroups.contains($0.group.key) }
+        update { settings in
+            settings.knownFiles = arrivals.fileKeys
+            settings.knownGroups = (settings.knownGroups ?? []).union(arrivals.groupKeys)
+            settings.knownFolders = Set(settings.folders.map(\.id))
+            settings.announcedGroups = settings.announcedGroups.intersection(waitingKeys)
+                .union(fresh.map(\.group.key))
+        }
+        waiting = arrivals.waiting
+        guard settings.notifyAboutArrivals else {
+            return
+        }
+        if !arrivals.newFiles.isEmpty {
+            await Notifier.postNewFiles(arrivals.newFiles)
+        }
+        for group in fresh {
+            await Notifier.postWaiting(group)
+        }
+    }
+
+    // MARK: New projects
+
+    /// The user's answer for a project or folder that waits: include its files from the next backup on, which
+    /// starts at once, or leave it out. After a relaunch the app does not know the group yet, so a check finds
+    /// it first.
+    func decide(groupKey key: String, include: Bool) async {
+        if !waiting.contains(where: { $0.group.key == key }), !backup.isRunning, !needsSetup {
+            await check()
+        }
+        guard let group = waiting.first(where: { $0.group.key == key }) else {
+            return
+        }
+        update { settings in
+            settings.knownGroups = (settings.knownGroups ?? []).union([key])
+            settings.announcedGroups.remove(key)
+            if include {
+                // Its files are known from now on, so the next backup does not name them as new.
+                settings.knownFiles = (settings.knownFiles ?? []).union(group.fileKeys)
+            } else {
+                for item in group.leftOut where !settings.leftOut.contains(item) {
+                    settings.leftOut.append(item)
+                }
+            }
+        }
+        waiting.removeAll { $0.group.key == key }
+        Notifier.removeWaiting(key)
+        guard include else {
+            return
+        }
+        if backup.isRunning {
+            checkRequested = true
+        } else {
+            await check()
+        }
+    }
+
+    /// Leaves out a folder a restore just made inside a watched folder, so its copies are never backed up or
+    /// announced as a new folder.
+    func leaveOutRestoreFolder(_ folder: URL) {
+        let path = folder.standardizedFileURL.path(percentEncoded: false)
+        do {
+            let access = try FolderAccess.open(settings.folders)
+            defer { access.close() }
+            for watched in settings.folders {
+                guard let root = access.url(for: watched.id) else {
+                    continue
+                }
+                var rootPath = root.standardizedFileURL.path(percentEncoded: false)
+                if !rootPath.hasSuffix("/") {
+                    rootPath += "/"
+                }
+                guard path.hasPrefix(rootPath) else {
+                    continue
+                }
+                let inside = path.dropFirst(rootPath.count).split(separator: "/").map(String.init)
+                let item = LeftOut(folderID: watched.id, path: inside)
+                update { settings in
+                    if !settings.leftOut.contains(item) {
+                        settings.leftOut.append(item)
+                    }
+                }
+                return
+            }
+        } catch {
+            // The folders cannot be reached now; the next check reports it, and the copies then wait as a new
+            // folder the user can leave out.
+            logger.error("A restore folder was not left out: \(String(describing: error), privacy: .private)")
+        }
+    }
+
+    // MARK: Restores
+
+    /// Remembers the snapshot a restore saved of the files it replaced, so Backups lists it.
+    func rememberBeforeRestore(_ record: BackupRecord) {
+        update { $0.remember(record) }
+    }
+
+    /// Whether to ask, after a restore that brought files back, if it was useful: never twice in 30 days, and
+    /// never again once the user says so.
+    var shouldAskForSupport: Bool {
+        guard !settings.supportNeverAsk else {
+            return false
+        }
+        guard let asked = settings.supportAskedAt else {
+            return true
+        }
+        return Date().timeIntervalSince(asked) >= 30 * 86_400
+    }
+
+    /// Notes that the question was asked now.
+    func askedForSupport() {
+        update { $0.supportAskedAt = Date() }
+    }
+
+    /// Never asks again.
+    func neverAskForSupport() {
+        update { $0.supportNeverAsk = true }
+    }
+
+    // MARK: The backup folder
+
+    /// Opens this Mac's snapshot folder in Finder, or the folder the user picked when there is no snapshot yet.
+    func openBackupFolder() {
+        guard let destination = settings.destination else {
+            return
+        }
+        do {
+            let access = try FolderAccess.open([destination.folder])
+            defer { access.close() }
+            guard let picked = access.url(for: destination.folder.id) else {
+                return
+            }
+            let folder = destination.snapshotFolder(in: picked)
+            let exists = FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
+            NSWorkspace.shared.open(exists ? folder : picked)
+        } catch {
+            backup = .failed(ErrorText.of(error))
+        }
+    }
+
+    // MARK: Watching
+
+    /// What the watcher depends on: when it changes, the watcher starts again.
+    private struct WatchedChoices: Equatable {
+        let folders: [PickedFolder]
+        let selection: Selection
+        let watches: Bool
+    }
+
+    /// Watches the folders when backups run as files change, and stops watching otherwise.
+    private func refreshWatching() async {
+        let wanted = WatchedChoices(
+            folders: settings.folders,
+            selection: settings.selection,
+            watches: settings.setupComplete && settings.schedule.mode == .whenFilesChange
+        )
+        guard wanted != watched else {
+            return
+        }
+        watched = wanted
+        watchAccess?.close()
+        watchAccess = nil
+        changeFilter = nil
+        guard wanted.watches, !wanted.folders.isEmpty else {
+            await watcher.stop()
+            return
+        }
+        do {
+            let access = try FolderAccess.open(wanted.folders)
+            let urls = wanted.folders.compactMap { access.url(for: $0.id) }
+            watchAccess = access
+            changeFilter = ChangeFilter(selection: wanted.selection, roots: urls)
+            let isWatching = await watcher.watch(urls)
+            if !isWatching {
+                logger.error("macOS would not watch the folders; the daily check still runs")
+            }
+        } catch {
+            // A folder that is gone is reported by the next check, which runs at least once a day.
+            logger.error("The folders could not be watched: \(String(describing: error), privacy: .private)")
+            await watcher.stop()
+        }
+    }
+
+    /// Takes note of each change that can change a backup.
+    private func followChanges() async {
+        for await batch in watcher.changes {
+            guard let changeFilter, batch.contains(where: { changeFilter.matters($0) }) else {
+                continue
+            }
+            lastChange = Date()
+        }
+    }
+
+    /// Moves the menu's clock and looks at the schedule, every 30 seconds while the app runs. The clock keeps
+    /// counting while the Mac sleeps, so the first look after it wakes catches up.
+    private func keepTime() async {
+        while true {
+            do {
+                try await Task.sleep(for: AppModel.tick)
+            } catch {
+                return
+            }
+            now = Date()
+            await checkIfDue()
+        }
     }
 
     /// Takes fresh bookmarks for folders that moved or whose bookmark went stale.

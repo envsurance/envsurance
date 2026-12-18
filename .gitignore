@@ -16,6 +16,10 @@ DerivedData/
 # release files
 *.dmg
 
+# Python's compiled files, should a test run make any
+__pycache__/
+*.pyc
+
 # secrets never belong in this repo
 .env
 .env.*

@@ -17,6 +17,8 @@ Two Macs that back up to the same place never mix their snapshots, and a Mac tha
 
 `env-YYYY-MM-DD_HH-MM-SS.tar.gz.age`: the date and time the snapshot was taken, in the Mac's local time. For example, `env-2026-12-17_09-30-00.tar.gz.age`. Envsurance writes a new snapshot only when the contents changed since the last one, and keeps every earlier one. A file that was only touched, or saved unchanged, is no change: a change is a file added or removed, or a different content or permission.
 
+Before a restore puts files back in place, Envsurance saves the versions it is about to replace as a snapshot of their own, named and written the same way, so the restore can be undone by restoring that snapshot. It holds only those files.
+
 ## Encryption
 
 Each snapshot is an [age](https://age-encryption.org/v1) file encrypted to one post quantum hybrid key (ML-KEM-768 with X25519), which age supports from version 1.3. The public key starts with `age1pq1`, and the key you keep in your password manager starts with `AGE-SECRET-KEY-PQ-1`. Envsurance never encrypts to a classic key, and age itself refuses to mix the two kinds in one file.

@@ -10,10 +10,7 @@ struct AllSetStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Image(systemName: "checkmark.shield.fill")
-                .font(.system(size: 52))
-                .foregroundStyle(Theme.brand)
-                .accessibilityHidden(true)
+            BrandMark(size: 60)
             switch setup.firstBackup {
             case .notStarted, .running:
                 Text("Saving your first backup…")
@@ -38,8 +35,8 @@ struct AllSetStep: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Label {
                     Text("""
-                        After setup, this window closes and Envsurance keeps working from the shield \
-                        in the menu bar.
+                        After setup, this window closes and Envsurance keeps working from the shield in the menu \
+                        bar. Open Envsurance again any time to see your backups and restore files.
                         """)
                         .fixedSize(horizontal: false, vertical: true)
                 } icon: {

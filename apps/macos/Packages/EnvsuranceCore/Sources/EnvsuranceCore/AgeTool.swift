@@ -69,6 +69,22 @@ public struct AgeTool: Sendable {
         _ = try await AgeTool.run(age, arguments: arguments, input: plaintext, output: output)
     }
 
+    /// Opens the snapshot `file` with the key `identity` and returns the compressed archive it holds. The key
+    /// reaches age through a pipe (`--identity -`) and never touches the disk. In the app, `file` is a copy in
+    /// the app's container, the one place the helper may read by name.
+    public func open(_ file: URL, identity: String) async throws -> Data {
+        guard AgeFormat.identity(from: identity) == identity else {
+            throw AgeFormat.holdsClassicIdentity(identity) ? AgeError.classicKey : AgeError.invalidKey
+        }
+        let arguments = ["--decrypt", "--identity", "-", file.path(percentEncoded: false)]
+        let input = Data((identity + "\n").utf8)
+        do {
+            return try await AgeTool.run(age, arguments: arguments, input: input, output: nil)
+        } catch AgeError.failed(let message) where message.contains("no identity matched") {
+            throw AgeError.wrongKey
+        }
+    }
+
     /// Decrypts the age file `file` with the key in `identityFile` into `output`. The tests use it to open what
     /// `encrypt` wrote. It names files to the helper, so it runs outside the app's sandbox only.
     func decrypt(_ file: URL, identityFile: URL, into output: URL) async throws {
@@ -82,8 +98,8 @@ public struct AgeTool: Sendable {
     }
 
     /// Runs `tool` and returns what it wrote to its standard output, or nothing when that went into `output`.
-    /// Without `output` the standard output is read once the tool has ended, so it suits the few lines the key
-    /// steps write, not a file.
+    /// The standard output is read while the tool runs, so a tool with more to say than a pipe holds never
+    /// waits on the app.
     static func run(_ tool: URL, arguments: [String], input: Data?, output: FileHandle?) async throws -> Data {
         guard FileManager.default.isExecutableFile(atPath: tool.path(percentEncoded: false)) else {
             throw AgeError.missingTool(tool.lastPathComponent)
@@ -107,21 +123,21 @@ public struct AgeTool: Sendable {
             process.standardOutput = outputPipe
         }
         process.standardError = errorPipe
-        let ending: (status: Int32, signaled: Bool) = try await withCheckedThrowingContinuation { continuation in
-            process.terminationHandler = { finished in
-                let signaled = finished.terminationReason == .uncaughtSignal
-                continuation.resume(returning: (status: finished.terminationStatus, signaled: signaled))
-            }
-            do {
-                try process.run()
-            } catch {
-                process.terminationHandler = nil
-                continuation.resume(throwing: AgeError.couldNotStart(tool.lastPathComponent))
-                return
-            }
-            guard let input else {
-                return
-            }
+        let (endings, ended) = AsyncStream.makeStream(of: Ending.self)
+        process.terminationHandler = { finished in
+            let signaled = finished.terminationReason == .uncaughtSignal
+            ended.yield(Ending(status: finished.terminationStatus, signaled: signaled))
+            ended.finish()
+        }
+        do {
+            try process.run()
+        } catch {
+            process.terminationHandler = nil
+            throw AgeError.couldNotStart(tool.lastPathComponent)
+        }
+        let reader = outputPipe.fileHandleForReading
+        async let collected = output == nil ? AgeTool.collect(reader) : Data()
+        if let input {
             let writer = inputPipe.fileHandleForWriting
             // A helper that stops early closes its end of the pipe. With this flag the write then fails with an
             // error, where it would otherwise raise SIGPIPE and end the app. If the flag cannot be set, the
@@ -132,8 +148,18 @@ public struct AgeTool: Sendable {
             // Closing tells the helper the input has ended. A failure leaves nothing open that matters.
             try? writer.close()
         }
+        var ending = Ending(status: -1, signaled: false)
+        for await value in endings {
+            ending = value
+        }
         // The error output is a line or two. A failure to read it only loses the wording.
         let errors = try? errorPipe.fileHandleForReading.readToEnd()
+        let standardOutput: Data
+        do {
+            standardOutput = try await collected
+        } catch {
+            throw AgeError.unexpectedOutput
+        }
         // A helper ended by a signal never finished: name the signal, and never read it as a refusal.
         guard !ending.signaled else {
             throw AgeError.stopped(tool.lastPathComponent, signal: ending.status)
@@ -141,14 +167,22 @@ public struct AgeTool: Sendable {
         guard ending.status == 0 else {
             throw AgeError.failed(AgeTool.firstLine(of: errors))
         }
-        guard output == nil else {
-            return Data()
+        return standardOutput
+    }
+
+    /// How a helper ended.
+    private struct Ending: Sendable {
+        let status: Int32
+        let signaled: Bool
+    }
+
+    /// Everything `handle` gives until the helper closes its end.
+    private static func collect(_ handle: FileHandle) async throws -> Data {
+        var data = Data()
+        for try await byte in handle.bytes {
+            data.append(byte)
         }
-        do {
-            return try outputPipe.fileHandleForReading.readToEnd() ?? Data()
-        } catch {
-            throw AgeError.unexpectedOutput
-        }
+        return data
     }
 
     private static func firstLine(of data: Data?) -> String {

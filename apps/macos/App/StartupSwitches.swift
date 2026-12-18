@@ -1,7 +1,7 @@
 // apps/macos/App/StartupSwitches.swift (envsurance)
 import SwiftUI
 
-/// The two switches of the last setup step and of Settings: open at login, and notify when a backup fails.
+/// The switches of the last setup step and of Settings: open at login, new files and projects, and failed backups.
 struct StartupSwitches: View {
     @Environment(AppModel.self) private var model
     @State private var opensAtLogin = LoginItem.isOn
@@ -14,6 +14,17 @@ struct StartupSwitches: View {
                 isOn: Binding(get: { opensAtLogin }, set: { on in setOpensAtLogin(on) })
             )
             Toggle(
+                "Tell me about new files and projects",
+                isOn: Binding(
+                    get: { model.settings.notifyAboutArrivals },
+                    set: { on in
+                        Task {
+                            await setNotifyAboutArrivals(on)
+                        }
+                    }
+                )
+            )
+            Toggle(
                 "Notify me if a backup fails",
                 isOn: Binding(
                     get: { model.settings.notifyOnFailure },
@@ -24,6 +35,13 @@ struct StartupSwitches: View {
                     }
                 )
             )
+            Text("""
+                New files in a project Envsurance backs up go into the next backup. A new project waits until you \
+                include it or leave it out, from the notification, the menu, or Backups.
+                """)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if let note {
                 Text(note)
                     .font(.callout)
@@ -48,6 +66,11 @@ struct StartupSwitches: View {
 
     private func setNotify(_ on: Bool) async {
         let done = await model.setNotifyOnFailure(on)
+        note = done ? nil : "Turn on notifications for Envsurance in System Settings, then try again."
+    }
+
+    private func setNotifyAboutArrivals(_ on: Bool) async {
+        let done = await model.setNotifyAboutArrivals(on)
         note = done ? nil : "Turn on notifications for Envsurance in System Settings, then try again."
     }
 }

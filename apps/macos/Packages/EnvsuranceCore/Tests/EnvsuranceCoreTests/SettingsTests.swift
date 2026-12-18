@@ -46,9 +46,11 @@ struct SettingsTests {
         let base = try TemporaryFolder()
         defer { base.remove() }
         let file = base.url.appending(path: "settings.json")
-        let text = Data(#"{"version": 2, "somethingNew": true}"#.utf8)
+        // One past the version this build writes, so the file stays from a later version when that version rises.
+        let later = Settings.currentVersion + 1
+        let text = Data(#"{"version": \#(later), "somethingNew": true}"#.utf8)
         try text.write(to: file)
-        #expect(throws: SettingsError.newerVersion(2)) {
+        #expect(throws: SettingsError.newerVersion(later)) {
             try SettingsStore(file: file).load()
         }
         #expect(try Data(contentsOf: file) == text)
@@ -102,5 +104,57 @@ struct SettingsTests {
         )
         let folder = destination.snapshotFolder(in: URL(filePath: "/x", directoryHint: .isDirectory))
         #expect(folder.path(percentEncoded: false).hasSuffix("/x/Envsurance/Studio/"))
+    }
+
+    @Test("A version 1 file reads with everything added since at its start, and is saved as version 2")
+    func versionOne() throws {
+        let base = try TemporaryFolder()
+        defer { base.remove() }
+        let store = SettingsStore(file: base.url.appending(path: "Envsurance/settings.json"))
+        var settings = Settings()
+        settings.setupComplete = true
+        settings.recipient = "age1pq1example"
+        try store.save(settings)
+        let data = try Data(contentsOf: store.file)
+        let parsed = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        var object = try #require(parsed)
+        let added = [
+            "lastCheck", "history", "knownFiles", "knownGroups", "knownFolders", "announcedGroups",
+            "notifyAboutArrivals", "supportAskedAt", "supportNeverAsk",
+        ]
+        for key in added {
+            object.removeValue(forKey: key)
+        }
+        object["version"] = 1
+        try JSONSerialization.data(withJSONObject: object).write(to: store.file)
+        let found = try store.load()
+        let loaded = try #require(found)
+        #expect(loaded.version == Settings.currentVersion)
+        #expect(loaded.recipient == "age1pq1example")
+        #expect(loaded.knownGroups == nil)
+        #expect(loaded.knownFolders == nil)
+        #expect(loaded.notifyAboutArrivals)
+        #expect(loaded.history.isEmpty)
+        try store.save(loaded)
+        let written = try JSONSerialization.jsonObject(with: Data(contentsOf: store.file)) as? [String: Any]
+        #expect((written?["version"] as? Int) == 2)
+    }
+
+    @Test("History keeps the newest snapshots up to its limit")
+    func historyLimit() {
+        var settings = Settings()
+        for number in 0..<(Settings.historyLimit + 3) {
+            settings.remember(
+                BackupRecord(
+                    date: Date(timeIntervalSince1970: TimeInterval(number)),
+                    fileName: "env-\(number).tar.gz.age",
+                    files: 1,
+                    projects: 1,
+                    fingerprint: ""
+                )
+            )
+        }
+        #expect(settings.history.count == Settings.historyLimit)
+        #expect(settings.history.first?.fileName == "env-3.tar.gz.age")
     }
 }

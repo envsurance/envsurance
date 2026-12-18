@@ -7,7 +7,10 @@ struct GeneralSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            StepHeading(title: "General", detail: "How Envsurance starts, and how it tells you a backup failed.")
+            StepHeading(
+                title: "General",
+                detail: "How Envsurance starts, and what it tells you about."
+            )
             StartupSwitches()
             if let problem = model.settingsProblem {
                 ProblemText(problem)
