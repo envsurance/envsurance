@@ -2,10 +2,15 @@
 import EnvsuranceCore
 import SwiftUI
 
-/// One row of the tree under Leave out: its checkbox, its kind, its name, and how many files it backs up.
+/// One row of the tree under Leave out: its checkbox, its kind, its name, and how many files it backs up. A row
+/// that waits for the user is marked New, with Include and Leave Out.
 struct PlanRow: View {
     let node: PlanNode
+    /// The group the row stands for, when it waits for the user.
+    let waiting: WaitingGroup?
     let toggle: () -> Void
+    /// The user's answer for a waiting row: true includes it.
+    let decide: (Bool) -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -28,6 +33,21 @@ struct PlanRow: View {
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(Capsule().fill(Color.secondary.opacity(0.15)))
+            }
+            if waiting != nil {
+                Text("New, not backed up yet")
+                    .font(.caption)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Theme.brand.opacity(0.15)))
+                Button("Include") {
+                    decide(true)
+                }
+                .controlSize(.small)
+                Button("Leave Out") {
+                    decide(false)
+                }
+                .controlSize(.small)
             }
             Spacer()
             if node.kind != .file {

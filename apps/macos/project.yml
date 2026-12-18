@@ -59,7 +59,10 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.envsurance.app
         GENERATE_INFOPLIST_FILE: 'YES'
         INFOPLIST_KEY_CFBundleDisplayName: Envsurance
+        # A menu bar app: the app switches itself into the Dock while one of its windows is open (WindowRouter).
         INFOPLIST_KEY_LSUIElement: 'YES'
+        # App/Assets.xcassets holds the app icon, drawn full bleed: macOS 26 and later round its corners.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         INFOPLIST_KEY_NSHumanReadableCopyright: 'Copyright © 2026 Niche Nudge LLC. MIT License.'
         CODE_SIGN_ENTITLEMENTS: Config/Envsurance.entitlements

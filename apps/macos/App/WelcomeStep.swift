@@ -1,16 +1,15 @@
 // apps/macos/App/WelcomeStep.swift (envsurance)
 import SwiftUI
 
-/// Step 1: what Envsurance does, and its three promises.
+/// Step 1: what Envsurance does, and its three promises. A Mac that had Envsurance before can start from a
+/// backup.
 struct WelcomeStep: View {
     let start: () -> Void
+    let restore: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            Image(systemName: "checkmark.shield.fill")
-                .font(.system(size: 52))
-                .foregroundStyle(Theme.brand)
-                .accessibilityHidden(true)
+            BrandMark(size: 60)
             Text("Save the envs.")
                 .font(.system(size: 34, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
@@ -42,10 +41,18 @@ struct WelcomeStep: View {
                 )
             }
             Spacer()
-            Button("Get Started", action: start)
-                .buttonStyle(.borderedProminent)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    Button("Get Started", action: start)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                    Button("Restore from a Backup…", action: restore)
+                }
                 .controlSize(.large)
-                .keyboardShortcut(.defaultAction)
+                Text("Had Envsurance on another Mac? Start from your backups, then finish setup.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding(48)
     }

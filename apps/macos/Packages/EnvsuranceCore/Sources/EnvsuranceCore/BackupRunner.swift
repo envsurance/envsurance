@@ -29,9 +29,28 @@ public struct BackupRunner: Sendable {
             throw BackupError.unreadableFolder(path)
         }
         let plan = BackupPlan(scan: scan, roots: request.roots, leftOut: request.leftOut)
-        let packed = pack(plan.included, request: request)
-        let notes = BackupNotes(tooLarge: packed.tooLarge, unreadable: packed.unreadable + scan.warnings.count)
+        var rootNames: [PickedFolder.ID: String] = [:]
+        for root in request.roots {
+            rootNames[root.id] = root.url.lastPathComponent
+        }
+        let sorted = Arrivals.sort(
+            plan.included,
+            knownFiles: request.knownFiles,
+            knownGroups: request.knownGroups,
+            knownFolders: request.knownFolders,
+            rootNames: rootNames
+        )
+        let packed = pack(sorted.backUp, request: request)
+        let notes = BackupNotes(
+            tooLarge: packed.tooLarge,
+            unreadable: packed.unreadable + scan.warnings.count,
+            arrivals: sorted.arrivals
+        )
         guard !packed.entries.isEmpty else {
+            // Everything found waits for the user: nothing to save yet, and nothing has failed.
+            if !sorted.arrivals.waiting.isEmpty {
+                return .unchanged(files: 0, projects: 0, notes: notes)
+            }
             throw BackupError.nothingToBackUp
         }
         let fingerprint = Fingerprint.of(packed.entries)
@@ -46,7 +65,7 @@ public struct BackupRunner: Sendable {
             throw BackupError.compressionFailed
         }
         let fileName = SnapshotName.make(for: request.date)
-        try await write(compressed, named: fileName, request: request)
+        try await write(compressed, named: fileName, into: request.snapshotFolder, recipient: request.recipient)
         let record = BackupRecord(
             date: request.date,
             fileName: fileName,
@@ -55,6 +74,57 @@ public struct BackupRunner: Sendable {
             fingerprint: fingerprint
         )
         return .saved(record, notes: notes)
+    }
+
+    /// Saves a snapshot of exactly `files` as they are now, such as the files a restore is about to replace,
+    /// so the restore can be undone from it. A file that is gone or cannot be read is passed over. Returns nil
+    /// when no file is left to save.
+    public func saveExact(
+        _ files: [URL],
+        home: URL,
+        snapshotFolder: URL,
+        recipient: String,
+        date: Date
+    ) async throws -> BackupRecord? {
+        let manager = FileManager.default
+        var entries: [TarEntry] = []
+        var names = Set<String>()
+        for url in files {
+            let path = url.path(percentEncoded: false)
+            let name = EntryName.make(for: url, home: home)
+            guard
+                let contents = manager.contents(atPath: path),
+                contents.count <= Presets.maxFileBytes,
+                names.insert(name).inserted
+            else {
+                continue
+            }
+            // Permissions and the time that cannot be read fall back to private and now; the contents are what
+            // an undo needs.
+            let attributes = (try? manager.attributesOfItem(atPath: path)) ?? [:]
+            let mode = (attributes[.posixPermissions] as? Int ?? 0o600) & 0o777
+            let modified = attributes[.modificationDate] as? Date ?? date
+            entries.append(TarEntry(name: name, mode: mode, modified: modified, contents: contents))
+        }
+        guard !entries.isEmpty else {
+            return nil
+        }
+        let compressed: Data
+        do {
+            compressed = try Gzip.compress(TarArchive.make(entries))
+        } catch {
+            throw BackupError.compressionFailed
+        }
+        let fileName = SnapshotName.make(for: date)
+        try await write(compressed, named: fileName, into: snapshotFolder, recipient: recipient)
+        return BackupRecord(
+            date: date,
+            fileName: fileName,
+            files: entries.count,
+            projects: 0,
+            fingerprint: Fingerprint.of(entries),
+            isBeforeRestore: true
+        )
     }
 
     /// What `pack` read: the entries, the files they came from, and what it passed over.
@@ -104,14 +174,14 @@ public struct BackupRunner: Sendable {
 
     /// Encrypts `compressed` into a temporary file in the app's container, checks its header, then moves it
     /// into the snapshot folder under `fileName`, never over a file that is already there.
-    private func write(_ compressed: Data, named fileName: String, request: BackupRequest) async throws {
+    private func write(_ compressed: Data, named fileName: String, into folder: URL, recipient: String) async throws {
         let manager = FileManager.default
         do {
-            try manager.createDirectory(at: request.snapshotFolder, withIntermediateDirectories: true)
+            try manager.createDirectory(at: folder, withIntermediateDirectories: true)
         } catch {
-            throw BackupError.snapshotFolderNotWritable(request.snapshotFolder.path(percentEncoded: false))
+            throw BackupError.snapshotFolderNotWritable(folder.path(percentEncoded: false))
         }
-        let target = request.snapshotFolder.appending(path: fileName, directoryHint: .notDirectory)
+        let target = folder.appending(path: fileName, directoryHint: .notDirectory)
         guard !manager.fileExists(atPath: target.path(percentEncoded: false)) else {
             throw BackupError.snapshotExists(fileName)
         }
@@ -127,7 +197,7 @@ public struct BackupRunner: Sendable {
         // Gone after the move. A leftover from a failure holds only encrypted bytes, so a failed removal
         // changes nothing.
         defer { try? manager.removeItem(at: partial) }
-        try await encrypt(compressed, into: partial, recipient: request.recipient)
+        try await encrypt(compressed, into: partial, recipient: recipient)
         guard try AgeFormat.stanzaTypes(in: headerStart(of: partial)) == [AgeFormat.postQuantumStanza] else {
             throw BackupError.notPostQuantum
         }

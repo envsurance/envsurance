@@ -3,12 +3,12 @@ import EnvsuranceCore
 import SwiftUI
 
 /// The setup window: the steps on the left, the current step, and a footer that sums up the step and moves on
-/// once the step has what it needs.
+/// once the step has what it needs. A Mac that had Envsurance before can start from a backup instead.
 struct SetupView: View {
-    static let windowID = "setup"
+    /// Closes the window, once setup has finished.
+    let close: () -> Void
 
     @Environment(AppModel.self) private var model
-    @Environment(\.dismissWindow) private var dismissWindow
     @State private var setup = SetupModel()
 
     var body: some View {
@@ -34,6 +34,23 @@ struct SetupView: View {
         .task {
             setup.start(with: model.settings)
         }
+        .sheet(isPresented: isRestoring) {
+            if let restore = setup.restore {
+                WelcomeRestoreView(setup: setup, restore: restore)
+            }
+        }
+    }
+
+    /// Whether setup's restore is open. Closing the sheet ends it.
+    private var isRestoring: Binding<Bool> {
+        Binding(
+            get: { setup.restore != nil },
+            set: { open in
+                if !open {
+                    setup.endRestore()
+                }
+            }
+        )
     }
 
     @ViewBuilder
@@ -42,6 +59,8 @@ struct SetupView: View {
         case .welcome:
             WelcomeStep {
                 setup.step = .folders
+            } restore: {
+                setup.startRestore(model: model)
             }
         case .folders:
             FoldersStep(editor: setup.editor)
@@ -54,9 +73,7 @@ struct SetupView: View {
         case .key:
             KeyStep(setup: setup)
         case .allSet:
-            AllSetStep(setup: setup) {
-                dismissWindow(id: SetupView.windowID)
-            }
+            AllSetStep(setup: setup, finish: close)
         }
     }
 

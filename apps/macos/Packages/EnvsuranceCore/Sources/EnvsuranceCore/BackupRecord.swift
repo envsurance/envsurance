@@ -13,13 +13,24 @@ public struct BackupRecord: Codable, Sendable, Hashable {
     public var projects: Int
     /// The fingerprint of its contents (`Fingerprint`), with no file name, date or byte of any file in it.
     public var fingerprint: String
+    /// True for the snapshot a restore saves of the files it is about to replace, so it can be undone.
+    /// Missing, which is false, in a record from before restores existed.
+    public var isBeforeRestore: Bool?
 
     /// A record of one snapshot.
-    public init(date: Date, fileName: String, files: Int, projects: Int, fingerprint: String) {
+    public init(
+        date: Date,
+        fileName: String,
+        files: Int,
+        projects: Int,
+        fingerprint: String,
+        isBeforeRestore: Bool? = nil
+    ) {
         self.date = date
         self.fileName = fileName
         self.files = files
         self.projects = projects
         self.fingerprint = fingerprint
+        self.isBeforeRestore = isBeforeRestore
     }
 }

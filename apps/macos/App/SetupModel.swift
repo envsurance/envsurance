@@ -26,6 +26,8 @@ final class SetupModel {
     private(set) var policyNote: LocalizedStringResource?
 
     private(set) var firstBackup: FirstBackup = .notStarted
+    /// Setup's restore from a backup, while its sheet is open.
+    private(set) var restore: RestoreModel?
 
     private var started = false
 
@@ -118,9 +120,27 @@ final class SetupModel {
         }
     }
 
-    /// Saves the policy PDF where the user chooses.
+    /// Saves the policy PDF where the user chooses, never inside the backup folder: a key kept beside the
+    /// backups it opens protects nothing. A folder that syncs to a cloud takes it only once the user confirms.
     func savePolicy(destination: String) {
-        guard let key, let url = Panels.savePolicy() else {
+        guard let key else {
+            return
+        }
+        var chosen: URL?
+        while chosen == nil, let url = Panels.savePolicy() {
+            if isInBackupFolder(url) {
+                policyNote = """
+                    Save your policy somewhere other than your backup folder. Anyone who can open that folder \
+                    could then open your backups.
+                    """
+                return
+            }
+            if SyncedFolder.isSynced(url.deletingLastPathComponent(), home: Home.url), !Panels.confirmSyncedPolicy() {
+                continue
+            }
+            chosen = url
+        }
+        guard let url = chosen else {
             return
         }
         let document = PolicyDocument(
@@ -131,10 +151,69 @@ final class SetupModel {
         )
         do {
             try PolicyPDF.save(document, to: url)
-            policyNote = "Policy saved."
+            // The saved file shows whether its folder syncs even where the sandbox kept the folder itself from
+            // view, as with Desktop and Documents in iCloud.
+            if SyncedFolder.isSynced(url, home: Home.url) {
+                policyNote = """
+                    Policy saved, but that folder syncs to the cloud, so your key went with it. Print the PDF or \
+                    move it somewhere offline, then delete it there.
+                    """
+            } else {
+                policyNote = "Policy saved. Print it or keep it offline, apart from your backups."
+            }
         } catch {
             policyNote = ErrorText.of(error)
         }
+    }
+
+    /// Whether `url` is in the folder backups go to.
+    private func isInBackupFolder(_ url: URL) -> Bool {
+        guard let folder = editor.destination?.folder.path else {
+            return false
+        }
+        var base = URL(filePath: folder, directoryHint: .isDirectory).standardizedFileURL.path(percentEncoded: false)
+        if !base.hasSuffix("/") {
+            base += "/"
+        }
+        return url.standardizedFileURL.path(percentEncoded: false).hasPrefix(base)
+    }
+
+    // MARK: Restoring from a backup
+
+    /// Opens setup's restore, for a Mac that had Envsurance before.
+    func startRestore(model: AppModel) {
+        restore = RestoreModel(model: model)
+    }
+
+    /// Closes setup's restore, letting go of what it opened.
+    func endRestore() {
+        restore?.close()
+        restore = nil
+    }
+
+    /// Takes what setup's restore chose and goes on with setup: new backups go to the same backup folder, into
+    /// this Mac's folder, with the key that opened the backup, and the folders the user allowed are watched.
+    func continueAfterRestore() {
+        guard let restore, let places = restore.places else {
+            return
+        }
+        for folder in places.folders where !editor.folders.contains(where: { $0.id == folder.id }) {
+            editor.folders.append(folder)
+        }
+        let picked = URL(filePath: places.backupFolder.path, directoryHint: .isDirectory)
+        editor.destination = Destination(
+            service: CloudService.guess(for: picked, home: Home.url),
+            folder: places.backupFolder,
+            macFolderName: places.macFolderName
+        )
+        if let found = restore.keyRecipient {
+            recipient = found
+            key = nil
+            keyNote = "You opened a backup with your key, so new backups use the same key."
+        }
+        endRestore()
+        editor.startScan()
+        step = .folders
     }
 
     // MARK: The first snapshot

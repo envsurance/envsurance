@@ -19,4 +19,6 @@ public enum AgeError: Error, Sendable, Hashable {
     case classicKey
     /// The user pasted something that is not a key.
     case invalidKey
+    /// The key is a post-quantum key, but not the one this snapshot was encrypted to.
+    case wrongKey
 }
