@@ -87,13 +87,24 @@ public struct Selection: Codable, Sendable, Hashable {
 
     /// Whether `rules` save `file`, as the scanner decides it, given the file's path inside its watched folder.
     static func saves(_ file: FoundFile, by rules: FileRules) -> Bool {
-        let path = file.components.map { $0.lowercased() }
+        saves(path: file.components.map { $0.lowercased() }, by: rules)
+    }
+
+    /// Whether `rules` save the file at `path` inside its watched folder, in lower case, as the scanner
+    /// decides it.
+    static func saves(path: [String], by rules: FileRules) -> Bool {
         let folders = Array(path.dropLast())
-        // The scanner never enters a folder a `!` rule names, at any depth.
-        for length in stride(from: 1, through: folders.count, by: 1)
-        where rules.skipsFolder(Array(folders.prefix(length))) {
+        guard !isSkipped(folders, by: rules) else {
             return false
         }
         return rules.savesFile(path, insideSavedFolder: rules.savesEverything(in: folders))
+    }
+
+    /// Whether the scanner stays out of the folder at `path` inside its watched folder, in lower case: a `!`
+    /// rule names it or a folder above it, at any depth.
+    static func isSkipped(_ path: [String], by rules: FileRules) -> Bool {
+        stride(from: 1, through: path.count, by: 1).contains { length in
+            rules.skipsFolder(Array(path.prefix(length)))
+        }
     }
 }

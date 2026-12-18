@@ -20,6 +20,14 @@ public struct BackupRequest: Sendable {
     public var previousFingerprint: String?
     /// When the backup runs, which names the snapshot.
     public var date: Date
+    /// The keys of the files backed up before (`FileGroup`), or nil at the first check.
+    public var knownFiles: Set<String>?
+    /// The keys of the groups Envsurance backs up (`FileGroup`), or nil at the first check, which takes every
+    /// group it finds as known.
+    public var knownGroups: Set<String>?
+    /// The watched folders the checks before went through. A folder not among them is new, and its groups are
+    /// taken as known.
+    public var knownFolders: Set<PickedFolder.ID>?
 
     /// A request with every part given.
     public init(
@@ -30,7 +38,10 @@ public struct BackupRequest: Sendable {
         snapshotFolder: URL,
         recipient: String,
         previousFingerprint: String?,
-        date: Date
+        date: Date,
+        knownFiles: Set<String>? = nil,
+        knownGroups: Set<String>? = nil,
+        knownFolders: Set<PickedFolder.ID>? = nil
     ) {
         self.roots = roots
         self.selection = selection
@@ -40,5 +51,8 @@ public struct BackupRequest: Sendable {
         self.recipient = recipient
         self.previousFingerprint = previousFingerprint
         self.date = date
+        self.knownFiles = knownFiles
+        self.knownGroups = knownGroups
+        self.knownFolders = knownFolders
     }
 }

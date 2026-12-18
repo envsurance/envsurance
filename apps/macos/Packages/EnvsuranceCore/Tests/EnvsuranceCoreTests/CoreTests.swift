@@ -43,6 +43,7 @@ struct CoreTests {
     @Test("The built-in links parse, and go where they should")
     func links() {
         #expect(Links.support.absoluteString == "https://envsurance.com/support")
+        #expect(Links.newIssue.absoluteString == "https://github.com/envsurance/envsurance/issues/new")
         #expect(Links.checked("https://github.com/envsurance/envsurance").host() == "github.com")
     }
 }

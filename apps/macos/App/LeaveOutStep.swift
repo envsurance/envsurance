@@ -2,8 +2,10 @@
 import EnvsuranceCore
 import SwiftUI
 
-/// Step 4: everything that will be backed up, as a tree, where any project, folder or file can be unticked.
+/// Step 4: everything that will be backed up, as a tree, where any project, folder or file can be unticked. In
+/// Settings, a project or folder that waits for the user is marked, with Include and Leave Out.
 struct LeaveOutStep: View {
+    @Environment(AppModel.self) private var model
     @Bindable var editor: PlanEditor
     @State private var isEditingSkips = false
 
@@ -15,8 +17,14 @@ struct LeaveOutStep: View {
             )
             if let plan = editor.plan {
                 List(plan.nodes, children: \.outlineChildren) { node in
-                    PlanRow(node: node) {
+                    PlanRow(node: node, waiting: waiting(for: node)) {
                         editor.toggle(node)
+                    } decide: { include in
+                        if let waiting = waiting(for: node) {
+                            Task {
+                                await model.decide(groupKey: waiting.group.key, include: include)
+                            }
+                        }
                     }
                 }
                 .listStyle(.bordered)
@@ -51,5 +59,26 @@ struct LeaveOutStep: View {
         .sheet(isPresented: $isEditingSkips) {
             SkipsSheet(editor: editor)
         }
+    }
+
+    /// The waiting group a row stands for: a project, a folder right inside the watched folder, or a file right
+    /// in it, which waits with the other files there.
+    private func waiting(for node: PlanNode) -> WaitingGroup? {
+        guard !model.waiting.isEmpty else {
+            return nil
+        }
+        let group: FileGroup
+        switch node.kind {
+        case .project:
+            group = FileGroup(folderID: node.folderID, path: node.path, isProject: true)
+        case .folder where node.path.count == 1:
+            group = FileGroup(folderID: node.folderID, path: node.path, isProject: false)
+        case .file where node.path.count == 1:
+            group = FileGroup(folderID: node.folderID, path: [], isProject: false)
+        default:
+            return nil
+        }
+        let key = group.key
+        return model.waiting.first { $0.group.key == key }
     }
 }

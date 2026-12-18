@@ -17,4 +17,12 @@ enum EntryName {
         }
         return outsideHome + String(path.drop(while: { $0 == "/" }))
     }
+
+    /// Where a file of this name goes back to on a Mac whose home folder is `home`: the inverse of `make`.
+    static func location(of name: String, home: URL) -> URL {
+        if name.hasPrefix(outsideHome) {
+            return URL(filePath: "/" + String(name.dropFirst(outsideHome.count)), directoryHint: .notDirectory)
+        }
+        return home.appending(path: name, directoryHint: .notDirectory)
+    }
 }

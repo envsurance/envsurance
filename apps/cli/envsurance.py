@@ -1,0 +1,888 @@
+#!/usr/bin/env python3
+# apps/cli/envsurance.py (envsurance)
+"""Envsurance on the command line: back up .env files and keys as post quantum encrypted snapshots, list them,
+and restore them, in the format shared/FORMAT.md describes, which the Mac app writes and reads too.
+
+    envsurance.py backup --folder ~/Developer --to ~/Backups --recipient age1pq1...
+    envsurance.py list --from ~/Backups
+    envsurance.py restore ~/Backups/Envsurance/Studio/env-2026-12-17_09-30-00.tar.gz.age --to ~/Restored
+
+restore reads your key from standard input and nowhere else: pipe it in, as in `pbpaste | envsurance.py restore
+...`, or type it at the prompt, which does not show it. The key reaches age through a pipe and is never written
+to disk, and a classic age key is refused: Envsurance uses post quantum keys only.
+
+Python 3.9 or later with its standard library, and age 1.3 or later on the PATH, or named with --age.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import functools
+import getpass
+import gzip
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import socket
+import stat
+import subprocess
+import sys
+import tarfile
+import uuid
+import zlib
+from pathlib import Path
+
+VERSION = "0.1.0"
+
+# The groups the Mac app offers, and what every set of rules leaves out. shared/file-rules/vectors.json holds
+# a copy, and the tests fail when these drift from it.
+PRESETS = [
+    ("env", ".env files", [".env", ".env.*", "*.env"]),
+    ("secrets", "Local dev secrets", [".dev.vars", ".envrc", ".secrets", "secrets.json", "secrets.yml",
+                                      "secrets.yaml", "secrets.toml"]),
+    ("keys", "Keys and certificates", ["*.pem", "*.key", "*.p8", "*.p12", "*.pfx", "*.jks", "*.keystore"]),
+    ("registries", "Package registry logins", [".npmrc", ".yarnrc.yml", ".pypirc"]),
+    ("cloud", "Cloud and Firebase credentials", ["service-account*.json", "google-services.json",
+                                                 "GoogleService-Info.plist", "credentials.json",
+                                                 "*-credentials.json", "client_secret*.json"]),
+    ("terraform", "Terraform variables", ["*.tfvars"]),
+]
+NEVER_FILES = ["*.example", "*.sample", "*.template"]
+NEVER_FOLDERS = ["node_modules", ".git", ".next", ".nuxt", ".svelte-kit", ".turbo", ".cache", ".venv", "venv",
+                 "__pycache__", "dist", "build", "out", "vendor", "Pods", "DerivedData", ".gradle", "target",
+                 ".terraform", "coverage"]
+MAX_FILE_BYTES = 1024 * 1024
+# The most a snapshot may hold once decompressed, as in the Mac app.
+MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
+
+APP_FOLDER = "Envsurance"
+SNAPSHOT_PREFIX = "env-"
+SNAPSHOT_SUFFIX = ".tar.gz.age"
+OUTSIDE_HOME = "_outside_home/"
+RECIPIENT_PREFIX = "age1pq1"
+IDENTITY_PREFIX = "AGE-SECRET-KEY-PQ-1"
+CLASSIC_IDENTITY_PREFIX = "AGE-SECRET-KEY-1"
+POST_QUANTUM_STANZA = "mlkem768x25519"
+AGE_HEADER = "age-encryption.org/v1"
+BECH32 = set("qpzry9x8gf2tvdw0s3jn54khce6mua7l")
+
+
+class Failure(Exception):
+    """A failure the user can act on. Its text is what the command prints."""
+
+
+# MARK: Patterns, as shared/file-rules/make-vectors.py reads them
+
+
+def set_end(pattern, i):
+    """Where the set whose [ sits just before pattern[i] closes, or -1 when it never closes."""
+    j = i
+    if j < len(pattern) and pattern[j] == "!":
+        j += 1
+    if j < len(pattern) and pattern[j] == "]":
+        j += 1
+    while j < len(pattern) and pattern[j] != "]":
+        j += 1
+    return j if j < len(pattern) else -1
+
+
+def set_expression(pattern, i, j):
+    """The expression for the set pattern[i:j], the text between [ and ], as Python 3.11 writes it."""
+    body = pattern[i:j]
+    if "-" not in body:
+        inner = body.replace("\\", "\\\\")
+    else:
+        # Cut at each - that makes a range. A - first in the set, or right after a range, is a character.
+        pieces = []
+        start = i
+        k = i + 2 if pattern[i] == "!" else i + 1
+        while True:
+            k = pattern.find("-", k, j)
+            if k < 0:
+                break
+            pieces.append(pattern[start:k])
+            start = k + 1
+            k += 3
+        if start < j:
+            pieces.append(pattern[start:j])
+        else:
+            pieces[-1] += "-"
+        # A range written backwards holds nothing: both of its ends go.
+        for k in range(len(pieces) - 1, 0, -1):
+            if pieces[k - 1][-1] > pieces[k][0]:
+                pieces[k - 1] = pieces[k - 1][:-1] + pieces[k][1:]
+                del pieces[k]
+        inner = "-".join(p.replace("\\", "\\\\").replace("-", "\\-") for p in pieces)
+    inner = re.sub(r"([&~|])", r"\\\1", inner)
+    if not inner:
+        return "(?!)"
+    if inner == "!":
+        return "."
+    if inner[0] == "!":
+        inner = "^" + inner[1:]
+    elif inner[0] in "^[":
+        inner = "\\" + inner
+    return "[" + inner + "]"
+
+
+@functools.lru_cache(maxsize=None)
+def glob_regex(pattern):
+    """The expression of a pattern: * any text, ? one character, [...] one character of a set, [!...] one
+    character outside it, anything else as written."""
+    parts = []
+    i = 0
+    while i < len(pattern):
+        c = pattern[i]
+        i += 1
+        if c == "*":
+            if not parts or parts[-1] != ".*":
+                parts.append(".*")
+        elif c == "?":
+            parts.append(".")
+        elif c == "[" and set_end(pattern, i) >= 0:
+            j = set_end(pattern, i)
+            parts.append(set_expression(pattern, i, j))
+            i = j + 1
+        else:
+            parts.append(re.escape(c))
+    return re.compile("(?s:" + "".join(parts) + ")\\Z")
+
+
+def matches(text, pattern):
+    """Whether text matches pattern, upper and lower case taken as written."""
+    return glob_regex(pattern).match(text) is not None
+
+
+# MARK: Rules and the scan
+
+
+def parse_rules(text):
+    """(saves, is_folder, pattern, depth) for every rule line."""
+    rules = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        pattern = line.lstrip("!").strip()
+        is_folder = pattern.endswith("/")
+        while pattern.startswith("**/"):
+            pattern = pattern[3:]
+        pattern = pattern.strip("/")
+        if pattern:
+            rules.append((not line.startswith("!"), is_folder, pattern.lower(), pattern.count("/") + 1))
+    return rules
+
+
+def compile_rules(text):
+    groups = {"save_files": [], "save_folders": [], "never_files": [], "never_folders": []}
+    for saves, is_folder, pattern, depth in parse_rules(text):
+        groups[("save_" if saves else "never_") + ("folders" if is_folder else "files")].append((pattern, depth))
+    return groups
+
+
+def hit(rule, parts):
+    pattern, depth = rule
+    return len(parts) >= depth and matches("/".join(parts[-depth:]), pattern)
+
+
+def rules_text(preset_ids=None, patterns=(), skips=()):
+    """The rules of a selection, as the Mac app writes them: the presets' patterns and the user's, then what is
+    never saved. All presets when none are named."""
+    chosen = [p for p in PRESETS if preset_ids is None or p[0] in preset_ids]
+    lines = ["# What to save"]
+    for _, _, preset_patterns in chosen:
+        lines += preset_patterns
+    lines += list(patterns)
+    lines.append("# Never saved")
+    lines += ["!" + p for p in NEVER_FILES] + ["!" + f + "/" for f in NEVER_FOLDERS] + ["!" + s for s in skips]
+    return "\n".join(lines) + "\n"
+
+
+def scan(roots, rules):
+    """Every regular file the rules select under the roots, each once. Links are never followed or selected,
+    and a folder a never rule names is never entered."""
+    found, seen = [], set()
+    for root in roots:
+        base = Path(root)
+        if not base.is_dir():
+            raise Failure("There is no folder at %s." % root)
+        for folder, subfolders, files in os.walk(root):
+            here = [part.lower() for part in Path(folder).relative_to(base).parts]
+            subfolders[:] = [d for d in subfolders
+                             if not any(hit(rule, here + [d.lower()]) for rule in rules["never_folders"])]
+            inside = any(hit(rule, here[:i]) for rule in rules["save_folders"] for i in range(1, len(here) + 1))
+            for filename in files:
+                parts = here + [filename.lower()]
+                if not (inside or any(hit(rule, parts) for rule in rules["save_files"])):
+                    continue
+                if any(hit(rule, parts) for rule in rules["never_files"]):
+                    continue
+                path = Path(folder) / filename
+                if path in seen:
+                    continue
+                if os.path.isfile(path) and not os.path.islink(path):
+                    seen.add(path)
+                    found.append(path)
+    return found
+
+
+# MARK: Names
+
+
+def entry_name(path, home):
+    """A file's name in a snapshot: its path from the home folder, or _outside_home/ and its full path."""
+    full = os.path.normpath(os.path.abspath(path))
+    base = os.path.normpath(os.path.abspath(home)).rstrip("/") + "/"
+    if full.startswith(base) and len(full) > len(base):
+        return full[len(base):]
+    return OUTSIDE_HOME + full.lstrip("/")
+
+
+def location(name, home):
+    """Where a file of this name goes back to, under `home`."""
+    if name.startswith(OUTSIDE_HOME):
+        return Path("/" + name[len(OUTSIDE_HOME):])
+    return Path(home) / name
+
+
+def safe_name(name):
+    """A name from a snapshot with empty and . parts dropped, or a Failure when it would leave the folder it is
+    restored into."""
+    parts = [p for p in name.split("/") if p not in ("", ".")]
+    if name.startswith("/") or not parts or ".." in parts:
+        raise Failure("The snapshot holds a name Envsurance won't restore: %s" % name)
+    return "/".join(parts)
+
+
+def snapshot_name(moment):
+    """env-YYYY-MM-DD_HH-MM-SS.tar.gz.age for a moment, in local time."""
+    return SNAPSHOT_PREFIX + moment.strftime("%Y-%m-%d_%H-%M-%S") + SNAPSHOT_SUFFIX
+
+
+def snapshot_date(file_name):
+    """When the snapshot named file_name was taken, in local time, or None when the name is not a snapshot's."""
+    if not (file_name.startswith(SNAPSHOT_PREFIX) and file_name.endswith(SNAPSHOT_SUFFIX)):
+        return None
+    stamp = file_name[len(SNAPSHOT_PREFIX):-len(SNAPSHOT_SUFFIX)]
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}", stamp):
+        return None
+    try:
+        return datetime.datetime.strptime(stamp, "%Y-%m-%d_%H-%M-%S")
+    except ValueError:
+        return None
+
+
+def computer_folder_name(name):
+    """A computer's name made safe as a folder name, as the Mac app makes it."""
+    replaced = "".join("-" if c in "/:" else c for c in name).strip()
+    visible = replaced.lstrip(".")
+    return visible or "Mac"
+
+
+def this_computer():
+    """This computer's name: the Mac's name from System Settings, or the host name elsewhere."""
+    if sys.platform == "darwin" and shutil.which("scutil"):
+        result = subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True)
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout.strip()
+    return socket.gethostname().split(".")[0] or "Mac"
+
+
+# MARK: The archive
+
+
+def fingerprint(entries):
+    """What decides whether anything changed: a SHA-256 over each file's name, its permissions and the SHA-256 of
+    its contents, the parts the Mac app's fingerprint covers. A file only touched, or saved unchanged, changes
+    nothing."""
+    hasher = hashlib.sha256()
+    for name, mode, _, contents in sorted(entries, key=lambda e: e[0].encode()):
+        hasher.update(name.encode() + b"\0" + format(mode & 0o777, "o").encode() + b"\0")
+        hasher.update(hashlib.sha256(contents).digest() + b"\n")
+    return hasher.hexdigest()
+
+
+def _ustar_fields(name):
+    data = name.encode()
+    if any(b == 0 or b >= 0x80 for b in data):
+        return None
+    if len(data) <= 100:
+        return name, ""
+    for offset, byte in enumerate(data):
+        if byte == 0x2F and 0 < offset <= 155 and 0 < len(data) - offset - 1 <= 100:
+            return data[offset + 1:].decode(), data[:offset].decode()
+    return None
+
+
+def _pax_record(key, value):
+    body = (" %s=%s\n" % (key, value)).encode()
+    total = len(body) + len(str(len(body)))
+    while len(str(total)) + len(body) != total:
+        total = len(str(total)) + len(body)
+    return str(total).encode() + body
+
+
+def _header(name, prefix, size, mode, seconds, kind):
+    block = bytearray(512)
+
+    def put(text, offset, length):
+        data = text.encode()[:length]
+        block[offset:offset + len(data)] = data
+
+    def octal(value, offset, length):
+        digits = format(value, "o")
+        put("0" * max(0, length - 1 - len(digits)) + digits, offset, length - 1)
+
+    put(name, 0, 100)
+    octal(mode, 100, 8)
+    octal(0, 108, 8)
+    octal(0, 116, 8)
+    octal(size, 124, 12)
+    octal(seconds, 136, 12)
+    block[156] = kind
+    put("ustar", 257, 6)
+    put("00", 263, 2)
+    put(prefix, 345, 155)
+    block[148:156] = b" " * 8
+    digits = format(sum(block), "o")
+    put("0" * max(0, 6 - len(digits)) + digits, 148, 6)
+    block[154] = 0
+    block[155] = 0x20
+    return bytes(block)
+
+
+def _padded(data):
+    remainder = len(data) % 512
+    return data + (b"\0" * (512 - remainder) if remainder else b"")
+
+
+def tar_make(entries):
+    """A tar archive in the POSIX format of (name, mode, mtime, contents) entries, written the way the Mac app
+    writes it: ustar, with a pax header for a name ustar has no room for."""
+    out = bytearray()
+    for index, (name, mode, mtime, contents) in enumerate(entries):
+        mode &= 0o777
+        seconds = max(0, int(mtime // 1))
+        fields = _ustar_fields(name)
+        if fields is None:
+            record = _pax_record("path", name)
+            out += _header("PaxHeader/%d" % index, "", len(record), 0o644, seconds, ord("x"))
+            out += _padded(record)
+            fallback = "".join(c if ord(c) < 0x80 and c != "\0" else "_" for c in name)
+            fields = (fallback[-100:], "")
+        out += _header(fields[0], fields[1], len(contents), mode, seconds, ord("0"))
+        out += _padded(contents)
+    out += b"\0" * 1024
+    return bytes(out)
+
+
+def gzip_compress(data):
+    """data in one gzip member, with no name and no time in its header."""
+    return gzip.compress(data, compresslevel=9, mtime=0)
+
+
+def gunzip(data, limit=MAX_ARCHIVE_BYTES):
+    """What a gzip member holds, refusing more than `limit` bytes."""
+    try:
+        with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
+            out = stream.read(limit + 1)
+    except (OSError, EOFError, zlib.error):
+        raise Failure("The snapshot opened, but what it holds is not a backup Envsurance can read.")
+    if len(out) > limit:
+        raise Failure("The snapshot holds more than Envsurance restores at once.")
+    return out
+
+
+def tar_entries(archive):
+    """The regular files in a tar archive, as (name, mode, mtime, contents). Folders are passed over. A link or
+    any other kind of entry is refused, and so is a name that would leave the folder it is restored into."""
+    entries = []
+    try:
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as tar:
+            for member in tar:
+                if member.isdir():
+                    continue
+                if not member.isreg():
+                    raise Failure("The snapshot holds something that is not a file, which Envsurance won't "
+                                  "restore: %s" % member.name)
+                name = safe_name(member.name)
+                stream = tar.extractfile(member)
+                contents = stream.read() if stream else b""
+                entries.append((name, member.mode & 0o777, int(member.mtime), contents))
+    except tarfile.TarError:
+        raise Failure("The snapshot opened, but what it holds is not a backup Envsurance can read.")
+    return entries
+
+
+# MARK: Keys and age
+
+
+def is_recipient(text):
+    """Whether text is a post quantum public key, as far as its shape goes."""
+    data = text[len(RECIPIENT_PREFIX):]
+    return text.startswith(RECIPIENT_PREFIX) and len(data) >= 1000 and all(c in BECH32 for c in data)
+
+
+def identity_from(pasted):
+    """The post quantum key in what was pasted, as age writes it, or None. The paste may hold other lines, such
+    as the comments age-keygen writes above the key."""
+    for line in pasted.splitlines():
+        candidate = line.strip().upper()
+        if not candidate.startswith(IDENTITY_PREFIX):
+            continue
+        data = candidate[len(IDENTITY_PREFIX):].lower()
+        if 40 <= len(data) <= 200 and all(c in BECH32 for c in data):
+            return candidate
+        return None
+    return None
+
+
+def holds_classic_identity(pasted):
+    return any(line.strip().upper().startswith(CLASSIC_IDENTITY_PREFIX) for line in pasted.splitlines())
+
+
+def stanza_types(start):
+    """The type of each recipient stanza in the age header at the start of a file, or None when it does not
+    begin with a whole age header."""
+    lines = []
+    for raw in start.split(b"\n")[:-1]:
+        try:
+            line = raw.decode()
+        except UnicodeDecodeError:
+            return None
+        lines.append(line)
+        if line.startswith("---"):
+            break
+    else:
+        return None
+    if not lines or lines[0] != AGE_HEADER or not lines[-1].startswith("--- "):
+        return None
+    return [line[3:].split(" ")[0] for line in lines[1:] if line.startswith("-> ")]
+
+
+def is_post_quantum(path):
+    """Whether the age file at path holds exactly one recipient stanza, and that stanza is the post quantum one."""
+    with open(path, "rb") as f:
+        return stanza_types(f.read(16384)) == [POST_QUANTUM_STANZA]
+
+
+class Age:
+    """age and age-keygen, run with data on pipes, so no key and nothing decrypted touches the disk."""
+
+    def __init__(self, path=None):
+        found = path or shutil.which("age")
+        if not found:
+            raise Failure("Envsurance needs age 1.3 or later. Install it, for example with: brew install age")
+        self.age = found
+        keygen = os.path.join(os.path.dirname(found), "age-keygen")
+        self.keygen = keygen if os.path.exists(keygen) else shutil.which("age-keygen")
+        result = subprocess.run([self.age, "--version"], capture_output=True, text=True)
+        version = re.search(r"(\d+)\.(\d+)", result.stdout or "")
+        if result.returncode != 0 or not version or (int(version[1]), int(version[2])) < (1, 3):
+            raise Failure("Envsurance needs age 1.3 or later for post quantum keys. %s says %s."
+                          % (found, (result.stdout or result.stderr).strip() or "nothing"))
+
+    def encrypt(self, data, recipient, into):
+        """Encrypts data to recipient into the open file `into`."""
+        result = subprocess.run([self.age, "--encrypt", "--recipient", recipient], input=data, stdout=into,
+                                stderr=subprocess.PIPE, env={})
+        if result.returncode != 0:
+            raise Failure("age did not encrypt the snapshot: %s" % first_line(result.stderr))
+
+    def decrypt(self, path, identity):
+        """What the age file at path holds, opened with identity, which reaches age on its standard input."""
+        result = subprocess.run([self.age, "--decrypt", "--identity", "-", str(path)],
+                                input=(identity + "\n").encode(), capture_output=True, env={})
+        if result.returncode != 0:
+            message = first_line(result.stderr)
+            if "no identity matched" in message:
+                raise Failure("That key doesn't open this snapshot. Use the key you saved when you set up the "
+                              "computer that made it.")
+            raise Failure("age did not open the snapshot: %s" % message)
+        return result.stdout
+
+    def recipient(self, identity):
+        """The public half of identity."""
+        if not self.keygen:
+            raise Failure("Envsurance needs age-keygen next to age to save the files a restore replaces.")
+        result = subprocess.run([self.keygen, "-y"], input=(identity + "\n").encode(), capture_output=True, env={})
+        found = result.stdout.decode().strip()
+        if result.returncode != 0 or not is_recipient(found):
+            raise Failure("That isn't a key Envsurance can use. Check that you copied the whole key.")
+        return found
+
+
+def first_line(data):
+    text = data.decode(errors="replace").strip()
+    return (text.splitlines() or ["no message"])[0][:300]
+
+
+# MARK: Files
+
+
+def private_open(path, flags):
+    return os.open(path, flags, 0o600)
+
+
+def write_snapshot(age, compressed, recipient, folder, moment):
+    """Encrypts the compressed archive into folder under the snapshot name for moment, never over a snapshot
+    that is there already. Returns the snapshot's path."""
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / snapshot_name(moment)
+    if target.exists():
+        raise Failure("A snapshot from this second is there already: %s. Try again in a moment." % target.name)
+    partial = folder / (".envsurance-%s.partial" % uuid.uuid4().hex)
+    try:
+        with open(partial, "xb", opener=private_open) as f:
+            age.encrypt(compressed, recipient, f)
+        if not is_post_quantum(partial):
+            raise Failure("The snapshot wasn't kept, because its encryption wasn't post quantum.")
+        try:
+            # A link fails when the name is taken, so a snapshot is never replaced.
+            os.link(partial, target)
+        except FileExistsError:
+            raise Failure("A snapshot from this second is there already: %s." % target.name)
+        except OSError:
+            # Some synced folders take no links. The check above makes a clash unlikely, not impossible.
+            if target.exists():
+                raise Failure("A snapshot from this second is there already: %s." % target.name)
+            os.rename(partial, target)
+    finally:
+        if partial.exists():
+            partial.unlink()
+    return target
+
+
+def write_file(contents, mode, mtime, target):
+    """Writes one file: a private temporary file beside target, with the file's own permissions, which then
+    takes target's place in one step."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.parent / (".envsurance-%s.restoring" % uuid.uuid4().hex)
+    try:
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode & 0o777)
+        with os.fdopen(fd, "wb") as f:
+            f.write(contents)
+        os.chmod(temporary, mode & 0o777)
+        os.utime(temporary, (mtime, mtime))
+        os.replace(temporary, target)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+
+
+def read_entries(files, home):
+    """(name, mode, mtime, contents) for each file, with what was passed over: files over the size limit, and
+    files gone or locked since the scan."""
+    entries, names, too_large, unreadable = [], set(), 0, 0
+    for path in files:
+        try:
+            info = os.stat(path)
+            if info.st_size > MAX_FILE_BYTES:
+                too_large += 1
+                continue
+            with open(path, "rb") as f:
+                contents = f.read(MAX_FILE_BYTES + 1)
+        except OSError:
+            unreadable += 1
+            continue
+        if len(contents) > MAX_FILE_BYTES:
+            too_large += 1
+            continue
+        name = entry_name(path, home)
+        if name in names:
+            continue
+        names.add(name)
+        entries.append((name, stat.S_IMODE(info.st_mode), int(info.st_mtime), contents))
+    return entries, too_large, unreadable
+
+
+def state_file():
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return Path(base) / "envsurance" / "state.json"
+
+
+def load_state(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            value = json.load(f)
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(path, state):
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    temporary = path.parent / (".state-%s.json" % uuid.uuid4().hex)
+    with open(temporary, "x", encoding="utf-8", opener=private_open) as f:
+        json.dump(state, f, indent=2, sort_keys=True)
+    os.replace(temporary, path)
+
+
+def human_size(count):
+    size = float(count)
+    for unit in ("bytes", "KB", "MB", "GB"):
+        if size < 1000 or unit == "GB":
+            return ("%d %s" % (size, unit)) if unit == "bytes" else ("%.1f %s" % (size, unit))
+        size /= 1000
+    return "%d bytes" % count
+
+
+def plural(count, word):
+    return "%d %s%s" % (count, word, "" if count == 1 else "s")
+
+
+# MARK: Commands
+
+
+def command_backup(args):
+    if not is_recipient(args.recipient):
+        raise Failure("That isn't a post quantum public key. It starts with age1pq1; the key you keep secret "
+                      "starts with AGE-SECRET-KEY-PQ-1.")
+    home = args.home or os.path.expanduser("~")
+    if args.rules:
+        with open(args.rules, encoding="utf-8") as f:
+            text = f.read()
+    else:
+        presets = None if not args.only else [p.strip() for p in args.only.split(",") if p.strip()]
+        known = {p[0] for p in PRESETS}
+        unknown = sorted(set(presets or []) - known)
+        if unknown:
+            raise Failure("No group named %s. The groups are %s." % (", ".join(unknown), ", ".join(sorted(known))))
+        text = rules_text(presets, args.pattern or (), args.skip or ())
+    roots = [os.path.abspath(os.path.expanduser(f)) for f in args.folder]
+    files = scan(roots, compile_rules(text))
+    entries, too_large, unreadable = read_entries(files, home)
+    if not entries:
+        raise Failure("There's nothing to back up: no file in those folders matches what you chose.")
+    computer = computer_folder_name(args.computer or this_computer())
+    folder = Path(os.path.expanduser(args.to)) / APP_FOLDER / computer
+    print_ = print if not args.quiet else (lambda *a, **k: None)
+    place = str(folder.resolve()) if folder.exists() else str(folder)
+    marks = load_state(args.state)
+    mark = fingerprint(entries)
+    if not args.always and marks.get(place) == mark:
+        print_("Nothing changed since the last backup to %s: %s." % (folder, plural(len(entries), "file")))
+        return 0
+    age = Age(args.age)
+    target = write_snapshot(age, gzip_compress(tar_make(entries)), args.recipient, folder, datetime.datetime.now())
+    marks[str(folder.resolve())] = mark
+    save_state(args.state, marks)
+    print_("Saved %s: %s." % (target, plural(len(entries), "file")))
+    if too_large:
+        print_("Left out %s over 1 MB." % plural(too_large, "file"))
+    if unreadable:
+        print_("Couldn't read %s." % plural(unreadable, "file"))
+    return 0
+
+
+def snapshots_in(picked):
+    """Every snapshot in a backup folder, by computer, newest first."""
+    app_folder = Path(os.path.expanduser(picked)) / APP_FOLDER
+    if not app_folder.is_dir():
+        return {}
+    found = {}
+    for computer in sorted(p for p in app_folder.iterdir() if p.is_dir() and not p.name.startswith(".")):
+        items = []
+        for path in computer.iterdir():
+            moment = snapshot_date(path.name)
+            if moment is not None and path.is_file():
+                items.append((moment, path))
+        found[computer.name] = sorted(items, key=lambda item: (item[0], item[1].name), reverse=True)
+    return found
+
+
+def command_list(args):
+    found = snapshots_in(args.source)
+    if not found:
+        print("No snapshots in %s. Name the folder that holds the Envsurance folder." % args.source)
+        return 1
+    here = computer_folder_name(args.computer or this_computer())
+    for computer, items in found.items():
+        print("%s%s" % (computer, " (this computer)" if computer == here else ""))
+        for moment, path in items:
+            kind = "post quantum" if is_post_quantum(path) else "NOT post quantum"
+            print("  %s  %9s  %s  %s" % (moment.strftime("%Y-%m-%d %H:%M:%S"), human_size(path.stat().st_size),
+                                         kind, path.name))
+    return 0
+
+
+def read_key(args):
+    """The key, from standard input: a pipe, or a prompt that does not show what is typed."""
+    if sys.stdin.isatty():
+        pasted = getpass.getpass("Paste your key, then press Return: ")
+    else:
+        pasted = sys.stdin.read()
+    identity = identity_from(pasted)
+    if identity is None:
+        if holds_classic_identity(pasted):
+            raise Failure("That's a classic age key. Envsurance uses post quantum keys only.")
+        raise Failure("That isn't a key Envsurance can use. Check that you copied the whole key, which starts "
+                      "with AGE-SECRET-KEY-PQ-1.")
+    return identity
+
+
+def compare(entries, home):
+    """(entry, place, state) for each entry: same, changed or missing on this computer."""
+    compared = []
+    for entry in entries:
+        place = location(entry[0], home)
+        if not place.exists():
+            state = "missing"
+        else:
+            try:
+                state = "same" if place.read_bytes() == entry[3] else "changed"
+            except OSError:
+                state = "changed"
+        compared.append((entry, place, state))
+    return compared
+
+
+def chosen(entries, only):
+    if not only:
+        return entries
+    wanted = [safe_name(o) for o in only]
+    return [e for e in entries if any(e[0] == w or e[0].startswith(w + "/") for w in wanted)]
+
+
+def new_folder(parent, moment):
+    """A new folder in parent for a restore, named after the snapshot's time, readable by this user only."""
+    parent.mkdir(parents=True, exist_ok=True)
+    base = "Envsurance restore " + moment.strftime("%Y-%m-%d_%H-%M-%S")
+    for number in range(1, 101):
+        folder = parent / (base if number == 1 else "%s %d" % (base, number))
+        try:
+            folder.mkdir(mode=0o700)
+            return folder
+        except FileExistsError:
+            continue
+    raise Failure("Envsurance couldn't make a new folder in %s." % parent)
+
+
+def command_restore(args):
+    snapshot = Path(os.path.expanduser(args.snapshot))
+    if not snapshot.is_file():
+        raise Failure("There is no snapshot at %s." % snapshot)
+    moment = snapshot_date(snapshot.name)
+    if moment is None:
+        raise Failure("%s isn't named like a snapshot: env-YYYY-MM-DD_HH-MM-SS.tar.gz.age." % snapshot.name)
+    if not is_post_quantum(snapshot):
+        raise Failure("%s isn't a post quantum snapshot, so Envsurance won't open it." % snapshot.name)
+    if args.in_place and not sys.stdin.isatty() and not args.yes:
+        raise Failure("Restoring in place replaces files. With the key on a pipe, add --yes to go ahead.")
+    age = Age(args.age)
+    identity = read_key(args)
+    entries = chosen(tar_entries(gunzip(age.decrypt(snapshot, identity))), args.only)
+    if not entries:
+        raise Failure("No file in the snapshot matches what you named.")
+    home = args.home or os.path.expanduser("~")
+    stamp = moment.strftime("%Y-%m-%d %H:%M:%S")
+    if args.list:
+        for (name, mode, mtime, contents), place, state in compare(entries, home):
+            print("%-8s %9s  %s" % (state, human_size(len(contents)), name))
+        return 0
+    if not args.in_place:
+        folder = new_folder(Path(os.path.expanduser(args.to)), moment)
+        for name, mode, mtime, contents in entries:
+            write_file(contents, mode, mtime, folder / name)
+        print("Restored %s from %s into %s. Nothing else changed." % (plural(len(entries), "file"), stamp, folder))
+        return 0
+    outside = [e[0] for e in entries if e[0].startswith(OUTSIDE_HOME)]
+    if outside and not args.outside_home:
+        example = "/" + outside[0][len(OUTSIDE_HOME):]
+        raise Failure("%s go back outside your home folder, such as %s. Add --outside-home to put them there, "
+                      "or use --only to leave them out." % (plural(len(outside), "file"), example))
+    compared = compare(entries, home)
+    if not args.all:
+        compared = [c for c in compared if c[2] != "same"]
+    if not compared:
+        print("Every file is the same as on this computer. Nothing to restore.")
+        return 0
+    replaced = [c for c in compared if c[2] != "missing"]
+    missing = len(compared) - len(replaced)
+    for (name, _, _, _), place, state in compared:
+        print("  %-8s %s" % ("replace" if state != "missing" else "put back", place))
+    print("This replaces %s with their versions from %s, and puts back %s."
+          % (plural(len(replaced), "file"), stamp, plural(missing, "missing file")))
+    if sys.stdin.isatty() and not args.yes:
+        if input("Type yes to go on: ").strip().lower() != "yes":
+            print("Nothing changed.")
+            return 1
+    if replaced:
+        # The files about to be replaced are saved first, encrypted to the same key, beside the snapshot.
+        current, _, _ = read_entries([str(c[1]) for c in replaced], home)
+        if current:
+            undo = write_snapshot(age, gzip_compress(tar_make(current)), age.recipient(identity), snapshot.parent,
+                                  datetime.datetime.now())
+            print("Saved the current versions first, as %s. Restore it to undo this." % undo.name)
+    for (name, mode, mtime, contents), place, _ in compared:
+        write_file(contents, mode, mtime, place)
+    print("Restored %s in place." % plural(len(compared), "file"))
+    return 0
+
+
+def parser():
+    p = argparse.ArgumentParser(
+        prog="envsurance",
+        description="Back up .env files and keys as post quantum encrypted snapshots, and restore them.",
+    )
+    p.add_argument("--version", action="version", version="envsurance " + VERSION)
+    sub = p.add_subparsers(dest="command", required=True)
+
+    b = sub.add_parser("backup", help="save a snapshot of the files the rules select")
+    b.add_argument("--folder", action="append", required=True, help="a folder to look in; give it more than once")
+    b.add_argument("--to", required=True, help="the backup folder, which holds the Envsurance folder")
+    b.add_argument("--recipient", required=True, help="the post quantum public key, age1pq1...")
+    b.add_argument("--only", help="groups to save, such as env,keys; all groups when left out")
+    b.add_argument("--pattern", action="append", help="a pattern of your own to save, such as *.secret")
+    b.add_argument("--skip", action="append", help="a pattern or folder/ never to save")
+    b.add_argument("--rules", help="a rules file to use in place of the groups")
+    b.add_argument("--computer", help="the name of this computer's folder; its name when left out")
+    b.add_argument("--home", help=argparse.SUPPRESS)
+    b.add_argument("--state", type=Path, default=state_file(), help=argparse.SUPPRESS)
+    b.add_argument("--always", action="store_true", help="save a snapshot even when nothing changed")
+    b.add_argument("--quiet", action="store_true", help="print nothing when all goes well")
+    b.add_argument("--age", help="the age program to use")
+    b.set_defaults(run=command_backup)
+
+    li = sub.add_parser("list", help="list the snapshots in a backup folder")
+    li.add_argument("--from", dest="source", required=True, help="the backup folder")
+    li.add_argument("--computer", help=argparse.SUPPRESS)
+    li.set_defaults(run=command_list)
+
+    r = sub.add_parser("restore", help="restore a snapshot, reading your key from standard input")
+    r.add_argument("snapshot", help="the snapshot, env-YYYY-MM-DD_HH-MM-SS.tar.gz.age")
+    where = r.add_mutually_exclusive_group(required=True)
+    where.add_argument("--to", help="a folder to restore into: a new folder is made inside it")
+    where.add_argument("--in-place", action="store_true", help="put the files back where they were")
+    where.add_argument("--list", action="store_true", help="list the files and how each compares, and change nothing")
+    r.add_argument("--only", action="append",
+                   help="a file or folder in the snapshot to restore; give it more than once")
+    r.add_argument("--all", action="store_true", help="in place, also rewrite files that are the same")
+    r.add_argument("--outside-home", action="store_true", help="in place, also write files outside your home folder")
+    r.add_argument("--yes", action="store_true", help="in place, go ahead without asking")
+    r.add_argument("--home", help=argparse.SUPPRESS)
+    r.add_argument("--age", help="the age program to use")
+    r.set_defaults(run=command_restore)
+    return p
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    try:
+        return args.run(args)
+    except Failure as failure:
+        print("envsurance: %s" % failure, file=sys.stderr)
+        return 1
+    except OSError as error:
+        print("envsurance: %s" % error, file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("envsurance: stopped.", file=sys.stderr)
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

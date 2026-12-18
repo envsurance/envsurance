@@ -32,8 +32,8 @@ struct FoldersStep: View {
             }
             Label {
                 Text("""
-                    Add the one folder that holds all your repos, not each repo. New projects you clone into it \
-                    are picked up on the next backup.
+                    Add the one folder that holds all your repos, not each repo. When a new project appears in it, \
+                    Envsurance asks whether to back it up.
                     """)
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
@@ -46,12 +46,23 @@ struct FoldersStep: View {
         .padding(32)
     }
 
+    private var addButton: some View {
+        Button("Add Folder…") {
+            editor.add(Panels.chooseFolders())
+        }
+    }
+
     private var dropZone: some View {
         HStack(spacing: 8) {
             Text("Drag a folder here, or")
                 .foregroundStyle(.secondary)
-            Button("Add Folder…") {
-                editor.add(Panels.chooseFolders())
+            if editor.folders.isEmpty {
+                // Until a folder is added, adding one is the step's one action, so it looks like Continue.
+                addButton
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+            } else {
+                addButton
             }
         }
         .frame(maxWidth: .infinity, minHeight: 64)

@@ -12,6 +12,8 @@ enum ErrorText {
             return of(failure)
         case let failure as AgeError:
             return of(failure)
+        case let failure as RestoreError:
+            return of(failure)
         case let failure as ScanError:
             switch failure {
             case .missingFolder(let path):
@@ -87,6 +89,26 @@ enum ErrorText {
             return "That's a classic age key. Envsurance uses post quantum keys only, so make a new key here."
         case .invalidKey:
             return "That isn't a key Envsurance can use. Check that you copied the whole key."
+        case .wrongKey:
+            return "That key doesn't open this backup. Use the key you saved when you set up the Mac that made it."
+        }
+    }
+
+    private static func of(_ failure: RestoreError) -> LocalizedStringResource {
+        switch failure {
+        case .notCopied(let reason):
+            return """
+                Envsurance couldn't read the backup: \(reason) If it's in the cloud, check that it's downloaded.
+                """
+        case .damaged:
+            return "This backup opened, but what it holds isn't something Envsurance can read."
+        case .notWritten(let path):
+            return """
+                Envsurance couldn't write \(Home.display(path)). The files listed before it are restored; the \
+                rest are not.
+                """
+        case .noNewFolder(let path):
+            return "Envsurance couldn't make a new folder in \(Home.display(path)). Choose another place."
         }
     }
 }

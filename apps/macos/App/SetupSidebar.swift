@@ -8,9 +8,7 @@ struct SetupSidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: "checkmark.shield.fill")
-                    .foregroundStyle(Theme.brand)
-                    .accessibilityHidden(true)
+                BrandMark(size: 20)
                 Text("Envsurance")
                     .font(.headline)
             }
@@ -19,10 +17,13 @@ struct SetupSidebar: View {
                 row(step)
             }
             Spacer()
-            Text("Free and open source. Made by Niche Nudge.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Free and open source.")
+                Text("Made by Niche Nudge.")
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .padding(24)
         .frame(width: 220, alignment: .leading)

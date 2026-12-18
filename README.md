@@ -11,7 +11,9 @@ Envsurance keeps encrypted, dated backups of the .env files and keys on your Mac
 
 - Finds the .env files, keys and other local secrets in the folders you choose. Common kinds are ready to tick, and you can add your own patterns and leave out any project, folder or file.
 - Encrypts a snapshot of them with [age](https://age-encryption.org), using a post quantum key, and writes it to a folder you pick, such as iCloud Drive or Google Drive, so your sync app carries it off your Mac.
-- Takes a new snapshot when your files change, on a schedule, or at a set time, and keeps every earlier one. You can restore the latest or the one from any date.
+- Takes a new snapshot when your files change, on a schedule, or at a set time, and keeps every earlier one. A new file in a project it already backs up goes into the next snapshot; a new project waits until you include it or leave it out.
+- Restores from any snapshot, in Backups: put files back where they were, after it saves the versions they replace so you can undo, or copy them into a new folder to compare. A new Mac can start from your backups during setup.
+- Comes as a command line script too, for Linux machines, servers and scheduled jobs, writing and reading the same snapshots.
 
 ## What it never does
 
@@ -34,7 +36,7 @@ The last line clears the key from your clipboard. [shared/FORMAT.md](shared/FORM
 
 ## Status
 
-Built so far: setup from start to finish, with your key, its one page policy and the first encrypted backup; Back Up Now and the menu; Settings; and the age tools the app carries, built from age's source. Next come the three timing modes, restore and history, and the command line version, then the first signed release.
+Built so far: setup from start to finish, with your key, its one page policy and the first encrypted backup; backups that run by themselves in all three timing modes, catching up after sleep; new files and projects, with notifications; Backups and restores, in place or to a new folder, and from setup; the menu, Settings and the app's own icon; the age tools the app carries, built from age's source; and the command line version. Next come passkeys, so a restore can open with Touch ID, once Envsurance's Apple developer account is approved, and then the first signed release.
 
 ## Pricing
 
@@ -47,6 +49,7 @@ If Envsurance helps you, you'll be able to support it through GitHub Sponsors or
 ## How the repo is laid out
 
 - [`apps/macos`](apps/macos): the Mac app.
+- [`apps/cli`](apps/cli): the command line version, one Python script.
 - [`shared`](shared): what every version uses: the snapshot format, and the rules that decide which files are backed up, with the cases every version tests against.
 
 ## Build it yourself
@@ -57,7 +60,13 @@ You need a Mac with macOS 15 or later, Xcode, and Python 3.9 or later. On its fi
 bash apps/macos/scripts/gate.sh
 ```
 
-That runs the tests, builds the app the way CI does, and checks that the app and the tools it carries hold no permission they shouldn't. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
+That runs the tests, builds the app the way CI does, and checks that the app and the tools it carries hold no permission they shouldn't. The command line version has a gate of its own, which needs Python 3.9 or later and, for its end to end tests, age 1.3 or later:
+
+```bash
+bash apps/cli/scripts/gate.sh
+```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 
 ## Security
 

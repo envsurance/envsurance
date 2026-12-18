@@ -12,15 +12,13 @@ struct PolicyDocument: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 10) {
-                Image(systemName: "checkmark.shield.fill")
-                    .font(.system(size: 26))
-                    .foregroundStyle(Theme.brand)
+                BrandMark(size: 30)
                 Text("Envsurance policy")
                     .font(.system(size: 26, weight: .semibold))
             }
             Text("""
                 This key opens every backup Envsurance made on \(macName). Anyone who has it can open them, \
-                and Envsurance keeps no copy. Keep this page somewhere safe and private.
+                and Envsurance keeps no copy. Keep this page somewhere safe and private, apart from your backups.
                 """)
                 .font(.system(size: 12))
             Text(identity)
