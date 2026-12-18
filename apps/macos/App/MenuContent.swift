@@ -3,8 +3,8 @@ import AppKit
 import EnvsuranceCore
 import SwiftUI
 
-/// The menu under the menu bar icon: what the last check did, what waits for the user, Back Up Now, restoring,
-/// the backup folder, Settings, Support and Quit.
+/// The menu under the menu bar icon: what the last check did and whether a change waits for the next one, what
+/// waits for the user, Back Up Now, restoring, the backup folder, Settings, Support and Quit.
 struct MenuContent: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowRouter.self) private var windows
@@ -90,6 +90,9 @@ struct MenuContent: View {
             if case .unchanged(let checked) = model.backup {
                 Text("Checked \(relative(checked)), no changes")
             }
+        }
+        if model.isChangeWaiting, !model.backup.isRunning {
+            Text("Saw a change, backing up in about a minute")
         }
     }
 

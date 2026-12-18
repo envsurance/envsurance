@@ -67,7 +67,15 @@ IDENTITY_PREFIX = "AGE-SECRET-KEY-PQ-1"
 CLASSIC_IDENTITY_PREFIX = "AGE-SECRET-KEY-1"
 POST_QUANTUM_STANZA = "mlkem768x25519"
 AGE_HEADER = "age-encryption.org/v1"
-BECH32 = set("qpzry9x8gf2tvdw0s3jn54khce6mua7l")
+BECH32_ALPHABET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+BECH32 = set(BECH32_ALPHABET)
+BECH32_VALUES = {c: i for i, c in enumerate(BECH32_ALPHABET)}
+BECH32_GENERATOR = (0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD, 0x2A1462B3)
+# Dashes of every kind and invisible marks, which wrapping or copying a key can change, add or drop. The key's own
+# hyphens come back from its prefix.
+LOOSE_MARKS = set("-\u2010\u2011\u2012\u2013\u2014\u2212\u00ad\u200b\u2060\ufeff")
+# The most pieces a key is put back together from: a narrow column can break it over many lines.
+MAXIMUM_PIECES = 12
 
 
 class Failure(Exception):
@@ -428,20 +436,56 @@ def is_recipient(text):
 
 def identity_from(pasted):
     """The post quantum key in what was pasted, as age writes it, or None. The paste may hold other lines, such
-    as the comments age-keygen writes above the key."""
-    for line in pasted.splitlines():
-        candidate = line.strip().upper()
-        if not candidate.startswith(IDENTITY_PREFIX):
-            continue
-        data = candidate[len(IDENTITY_PREFIX):].lower()
-        if 40 <= len(data) <= 200 and all(c in BECH32 for c in data):
-            return candidate
-        return None
-    return None
+    as the comments age-keygen writes above the key, and the key itself may come broken over lines or spaces, as a
+    PDF, an email or a password manager wraps it."""
+    return key_with_prefix(IDENTITY_PREFIX, pasted)
 
 
 def holds_classic_identity(pasted):
+    if key_with_prefix(CLASSIC_IDENTITY_PREFIX, pasted) is not None:
+        return True
     return any(line.strip().upper().startswith(CLASSIC_IDENTITY_PREFIX) for line in pasted.splitlines())
+
+
+def key_with_prefix(prefix, pasted):
+    """The first key in pasted that starts with prefix, as age writes it, or None. Each piece between spaces and
+    line breaks that starts like an age key is joined with the pieces after it, one at a time, until the join is a
+    whole key whose checksum holds. A key with a piece missing or a letter wrong never passes."""
+    bare = "".join(c for c in prefix if c not in LOOSE_MARKS)
+    hrp = prefix[:-1].lower()
+    pieces = ["".join(c for c in piece if c not in LOOSE_MARKS).upper() for piece in pasted.split()]
+    for start, first in enumerate(pieces):
+        if not first.startswith("AGE"):
+            continue
+        joined = ""
+        for piece in pieces[start:start + MAXIMUM_PIECES]:
+            joined += piece
+            if not (bare.startswith(joined) or joined.startswith(bare)) or len(joined) > len(bare) + 200:
+                break
+            if not joined.startswith(bare):
+                continue
+            data = joined[len(bare):].lower()
+            if 40 <= len(data) <= 200 and checksum_holds(hrp, data):
+                return prefix + data.upper()
+    return None
+
+
+def checksum_holds(hrp, data):
+    """Whether data, the part of a Bech32 string after its separator, ends in a valid checksum for hrp, the part
+    before it, both in lower case. age writes its keys in Bech32 (BIP 173), without its length limit."""
+    values = [ord(c) >> 5 for c in hrp] + [0] + [ord(c) & 31 for c in hrp]
+    for c in data:
+        if c not in BECH32_VALUES:
+            return False
+        values.append(BECH32_VALUES[c])
+    check = 1
+    for value in values:
+        top = check >> 25
+        check = ((check & 0x1FFFFFF) << 5) ^ value
+        for i, generator in enumerate(BECH32_GENERATOR):
+            if (top >> i) & 1:
+                check ^= generator
+    return check == 1
 
 
 def stanza_types(start):

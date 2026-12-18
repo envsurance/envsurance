@@ -9,13 +9,12 @@ struct EnvsuranceApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        MenuBarExtra {
+        // The menu bar's own way of showing a named image, which macOS draws as a template, white or black to
+        // match the menu bar. Drawn as a SwiftUI view, the mark did not show in the menu bar (2026-12-18).
+        MenuBarExtra("Envsurance", image: "MenuBarMark") {
             MenuContent()
                 .environment(delegate.model)
                 .environment(delegate.windows)
-        } label: {
-            Image("MenuBarMark")
-                .accessibilityLabel(Text("Envsurance"))
         }
         .menuBarExtraStyle(.menu)
         Settings {

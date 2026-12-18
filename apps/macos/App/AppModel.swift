@@ -32,8 +32,8 @@ final class AppModel {
     /// What the watcher watches, to tell when that changes.
     @ObservationIgnored private var watched: WatchedChoices?
     @ObservationIgnored private var changeFilter: ChangeFilter?
-    /// When a file that matters last changed, as the watcher saw it.
-    @ObservationIgnored private var lastChange: Date?
+    /// When a file that matters last changed, as the watcher saw it. The menu shows it until its check starts.
+    private(set) var lastChange: Date?
     /// When a check that failed is tried again, or nil after a check that went well.
     @ObservationIgnored private var retryAt: Date?
     /// Set when a check is wanted as soon as the running one ends.
@@ -86,6 +86,17 @@ final class AppModel {
     /// Whether setup still has to run.
     var needsSetup: Bool {
         !settings.setupComplete
+    }
+
+    /// Whether the watcher saw a change that matters since the last check started, so a check follows it.
+    var isChangeWaiting: Bool {
+        guard let lastChange, settings.schedule.mode == .whenFilesChange else {
+            return false
+        }
+        guard let lastCheck = settings.lastCheck else {
+            return true
+        }
+        return lastChange > lastCheck
     }
 
     /// This Mac's snapshots, newest first, for the menu.
@@ -246,7 +257,23 @@ final class AppModel {
         guard checkRequested || isRetry || isDue else {
             return
         }
+        let reason = reasonForCheck(isRetry: isRetry)
+        logger.notice("A check starts: \(reason, privacy: .public)")
         await check()
+    }
+
+    /// What started a check that the schedule allowed, for the log.
+    private func reasonForCheck(isRetry: Bool) -> String {
+        if checkRequested {
+            return "asked for during the last check"
+        }
+        if isRetry {
+            return "a retry after a failure"
+        }
+        if isChangeWaiting {
+            return "a change to a file a backup saves"
+        }
+        return "the schedule"
     }
 
     /// One check: backs up what changed, takes note of new files and projects, and tells the user what needs
@@ -261,9 +288,11 @@ final class AppModel {
             retryAt = nil
             toldFailure = nil
             switch outcome {
-            case .saved:
+            case .saved(let record, _):
+                logger.notice("Saved a snapshot of \(record.files, privacy: .public) files")
                 backup = .idle
             case .unchanged:
+                logger.notice("Nothing changed since the last snapshot")
                 backup = .unchanged(date)
             }
         } catch {
@@ -498,6 +527,8 @@ final class AppModel {
         changeFilter = nil
         guard wanted.watches, !wanted.folders.isEmpty else {
             await watcher.stop()
+            let reason = reasonForNotWatching
+            logger.notice("Not watching the folders: \(reason, privacy: .public)")
             return
         }
         do {
@@ -506,7 +537,9 @@ final class AppModel {
             watchAccess = access
             changeFilter = ChangeFilter(selection: wanted.selection, roots: urls)
             let isWatching = await watcher.watch(urls)
-            if !isWatching {
+            if isWatching {
+                logger.notice("Watching \(urls.count, privacy: .public) folders for changes")
+            } else {
                 logger.error("macOS would not watch the folders; the daily check still runs")
             }
         } catch {
@@ -516,13 +549,33 @@ final class AppModel {
         }
     }
 
-    /// Takes note of each change that can change a backup.
+    /// Why the watcher does not watch, for the log.
+    private var reasonForNotWatching: String {
+        if !settings.setupComplete {
+            return "setup has not finished"
+        }
+        if settings.schedule.mode != .whenFilesChange {
+            return "backups run on a timer or at a set time"
+        }
+        return "no folder is chosen"
+    }
+
+    /// Takes note of each change that can change a backup. Every batch leaves its counts in the log, so a change
+    /// the watcher never saw can be told from one it saw and set aside.
     private func followChanges() async {
         for await batch in watcher.changes {
-            guard let changeFilter, batch.contains(where: { changeFilter.matters($0) }) else {
+            guard let changeFilter else {
+                continue
+            }
+            let inside = batch.filter { changeFilter.contains($0) }.count
+            let saved = batch.filter { changeFilter.matters($0) }.count
+            let counts = "\(batch.count) changes, \(inside) inside the watched folders, \(saved) that a backup saves"
+            logger.info("Saw \(counts, privacy: .public)")
+            guard saved > 0 else {
                 continue
             }
             lastChange = Date()
+            logger.notice("A file a backup saves changed; a check follows a minute without changes")
         }
     }
 
