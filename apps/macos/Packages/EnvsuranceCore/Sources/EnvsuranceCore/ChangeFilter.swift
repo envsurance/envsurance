@@ -15,16 +15,34 @@ public struct ChangeFilter: Sendable {
         self.roots = roots.flatMap(ChangeFilter.forms(of:))
     }
 
-    /// The ways macOS can name a watched folder: as given, with links resolved, and under /private for the
-    /// system folders that link there, which file system events name by their real place.
+    /// The volume that holds the user's folders. macOS can name a place on it with or without this start.
+    private static let dataVolume = "/System/Volumes/Data"
+
+    /// The ways macOS can name a watched folder: as given, with links resolved, under /private for the system
+    /// folders that link there, which file system events name by their real place, and with or without the start
+    /// of the data volume.
     private static func forms(of root: URL) -> [String] {
         let given = root.standardizedFileURL.path(percentEncoded: false)
         let resolved = root.resolvingSymlinksInPath().standardizedFileURL.path(percentEncoded: false)
         var forms = [given, resolved]
-        for path in [given, resolved] where ["/var/", "/tmp/", "/etc/"].contains(where: { path.hasPrefix($0) }) {
-            forms.append("/private" + path)
+        for path in [given, resolved] {
+            if ["/var/", "/tmp/", "/etc/"].contains(where: { path.hasPrefix($0) }) {
+                forms.append("/private" + path)
+            }
+            if path.hasPrefix(dataVolume + "/") {
+                forms.append(String(path.dropFirst(dataVolume.count)))
+            } else {
+                forms.append(dataVolume + path)
+            }
         }
         return Array(Set(forms.map { $0.hasSuffix("/") ? $0 : $0 + "/" }))
+    }
+
+    /// Whether `change` is inside a watched folder, whatever the backup saves there. File system events name only
+    /// places inside the folders they watch, so a change outside all of them means macOS named a folder in a way
+    /// this filter does not know.
+    public func contains(_ change: FolderChange) -> Bool {
+        components(of: change.path) != nil
     }
 
     /// Whether `change` can change what the next backup saves.

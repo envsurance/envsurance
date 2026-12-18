@@ -61,7 +61,8 @@ struct AgeTests {
         let helper = try base.write(Data("#!/bin/sh\nkill -9 $$\n".utf8), to: "age-keygen")
         let path = helper.path(percentEncoded: false)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
-        let pasted = AgeFormat.identityPrefix + String(repeating: "Q", count: 58)
+        // A key whose checksum holds, so the paste gets past the check and reaches the helper.
+        let pasted = TestKeys.identity(payload: Array(1...32))
         await #expect(throws: AgeError.stopped("age-keygen", signal: SIGKILL)) {
             try await AgeTool(folder: base.url).recipient(forPasted: pasted)
         }
@@ -101,7 +102,45 @@ struct AgeTests {
         let classic = AgeFormat.classicIdentityPrefix + String(repeating: "Q", count: 58)
         #expect(AgeFormat.identity(from: classic) == nil)
         #expect(AgeFormat.holdsClassicIdentity("note\n" + classic))
-        let modern = AgeFormat.identityPrefix + String(repeating: "Q", count: 58)
-        #expect(AgeFormat.identity(from: "  " + modern.lowercased() + "\n") == modern)
+        // The shape of a key, with a checksum that does not hold.
+        let shapeOnly = AgeFormat.identityPrefix + String(repeating: "Q", count: 58)
+        #expect(AgeFormat.identity(from: "  " + shapeOnly.lowercased() + "\n") == nil)
+    }
+
+    @Test("Bech32 checksums: strings from BIP 173 hold, and one with a letter changed does not")
+    func checksums() {
+        #expect(AgeFormat.checksumHolds(hrp: "a", data: "2uel5l"))
+        #expect(AgeFormat.checksumHolds(hrp: "abcdef", data: "qpzry9x8gf2tvdw0s3jn54khce6mua7lmqqqxw"))
+        #expect(AgeFormat.checksumHolds(hrp: "split", data: "checkupstagehandshakeupstreamerranterredcaperred2y9e3w"))
+        #expect(!AgeFormat.checksumHolds(hrp: "abcdef", data: "qpzry9x8gf2tvdw0s3jn54khce6mua7lmqqqxx"))
+        #expect(!AgeFormat.checksumHolds(hrp: "a", data: "2uel5b"))
+    }
+
+    @Test("A key broken over lines, as the first policy PDFs wrapped it, reads whole; a damaged one does not")
+    func wrappedKey() async throws {
+        try #require(TestPaths.ageIsBuilt, TestPaths.ageMissing)
+        let identity = try await tool.generateKey().identity
+        let characters = Array(identity)
+        try #require(characters.count > 62)
+        let head = String(characters[0..<15])
+        let middle = String(characters[15..<62])
+        let tail = String(characters[62...])
+        let wrapped = [
+            head + "\n" + middle + "\n" + tail,
+            head + " " + middle + " " + tail,
+            String(head.dropLast()) + "\n" + middle + "\r\n" + tail,
+            identity.replacingOccurrences(of: "-", with: "\u{2011}"),
+            String(characters[0..<40]) + "\u{00AD}\n" + String(characters[40...]),
+            "# public key: age1pq1abc\n" + identity.lowercased() + "\nMade on December 17, 2026",
+            head + "\n" + middle + "\n" + tail + "\nMade on December 17, 2026",
+        ]
+        for pasted in wrapped {
+            #expect(AgeFormat.identity(from: pasted) == identity)
+            #expect(!AgeFormat.holdsClassicIdentity(pasted))
+        }
+        #expect(AgeFormat.identity(from: head + "\n" + middle) == nil)
+        #expect(AgeFormat.identity(from: String(identity.dropLast())) == nil)
+        let last: Character = characters[characters.count - 1] == "Q" ? "P" : "Q"
+        #expect(AgeFormat.identity(from: String(identity.dropLast()) + String(last)) == nil)
     }
 }

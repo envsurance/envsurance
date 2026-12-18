@@ -50,6 +50,31 @@ struct ChangeFilterTests {
         #expect(!lookalike)
     }
 
+    @Test("macOS can name a watched place with or without the start of the data volume")
+    func dataVolume() {
+        let filter = ChangeFilter(selection: Selection(presetIDs: ["env"]), roots: [root])
+        let prefixed = filter.matters(
+            FolderChange(path: "/System/Volumes/Data/Users/someone/Developer/app/.env", isFolder: false)
+        )
+        let fromData = ChangeFilter(
+            selection: Selection(presetIDs: ["env"]),
+            roots: [URL(filePath: "/System/Volumes/Data/Users/someone/Developer", directoryHint: .isDirectory)]
+        )
+        let plain = fromData.matters(FolderChange(path: "/Users/someone/Developer/app/.env", isFolder: false))
+        #expect(prefixed)
+        #expect(plain)
+    }
+
+    @Test("A change inside a watched folder is told apart from one a backup saves")
+    func inside() {
+        let filter = ChangeFilter(selection: Selection(presetIDs: ["env"]), roots: [root])
+        let code = FolderChange(path: "/Users/someone/Developer/app/src/main.swift", isFolder: false)
+        let elsewhere = FolderChange(path: "/Users/someone/Documents/.env", isFolder: false)
+        #expect(filter.contains(code))
+        #expect(!filter.matters(code))
+        #expect(!filter.contains(elsewhere))
+    }
+
     @Test("The user's own patterns and skips count the same way")
     func ownRules() {
         let selection = Selection(presetIDs: [], patterns: ["*.key"], skips: ["archive/"])

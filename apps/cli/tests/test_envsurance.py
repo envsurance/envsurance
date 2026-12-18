@@ -175,17 +175,73 @@ class Names(unittest.TestCase):
         self.assertEqual(envsurance.computer_folder_name("  "), "Mac")
 
 
+def made_key(prefix, payload):
+    """A key in age's form around payload, with a checksum that holds, so that no key is kept in the repo. The
+    encoder is written apart from the one in envsurance.py, so each checks the other."""
+    alphabet = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+    hrp = prefix[:-1].lower()
+    groups, acc, bits = [], 0, 0
+    for byte in payload:
+        acc, bits = (acc << 8) | byte, bits + 8
+        while bits >= 5:
+            bits -= 5
+            groups.append((acc >> bits) & 31)
+    if bits:
+        groups.append((acc << (5 - bits)) & 31)
+    check = 1
+    for value in [ord(c) >> 5 for c in hrp] + [0] + [ord(c) & 31 for c in hrp] + groups + [0] * 6:
+        top = check >> 25
+        check = ((check & 0x1FFFFFF) << 5) ^ value
+        for i, generator in enumerate((0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD, 0x2A1462B3)):
+            if (top >> i) & 1:
+                check ^= generator
+    check ^= 1
+    checksum = [(check >> 5 * (5 - i)) & 31 for i in range(6)]
+    return prefix + "".join(alphabet[g] for g in groups + checksum).upper()
+
+
 class Keys(unittest.TestCase):
-    identity = "AGE-SECRET-KEY-PQ-1" + "QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L" * 2
+    identity = made_key("AGE-SECRET-KEY-PQ-1", bytes(range(1, 33)))
+    classic = made_key("AGE-SECRET-KEY-1", bytes(range(33, 65)))
 
     def test_identity(self):
         pasted = "# created: today\n# public key: age1pq1...\n  " + self.identity.lower() + "  \n"
         self.assertEqual(envsurance.identity_from(pasted), self.identity)
         self.assertIsNone(envsurance.identity_from("AGE-SECRET-KEY-PQ-1SHORT"))
-        classic = "AGE-SECRET-KEY-1" + "Q" * 58
-        self.assertIsNone(envsurance.identity_from(classic))
-        self.assertTrue(envsurance.holds_classic_identity(classic))
+        # The shape of a key, with a checksum that does not hold.
+        self.assertIsNone(envsurance.identity_from("AGE-SECRET-KEY-PQ-1" + "Q" * 58))
+        self.assertIsNone(envsurance.identity_from(self.classic))
+        self.assertTrue(envsurance.holds_classic_identity(self.classic))
+        self.assertTrue(envsurance.holds_classic_identity("note\nAGE-SECRET-KEY-1" + "Q" * 58))
         self.assertFalse(envsurance.holds_classic_identity(self.identity))
+
+    def test_wrapped_identity(self):
+        key = self.identity
+        head, middle, tail = key[:15], key[15:62], key[62:]
+        wrapped = [
+            head + "\n" + middle + "\n" + tail,
+            head + " " + middle + " " + tail,
+            head[:-1] + "\n" + middle + "\r\n" + tail,
+            key.replace("-", "\u2011"),
+            key[:40] + "\u00ad\n" + key[40:],
+            "# public key: age1pq1abc\n" + key.lower() + "\nMade on December 17, 2026",
+            head + "\n" + middle + "\n" + tail + "\nMade on December 17, 2026",
+        ]
+        for pasted in wrapped:
+            with self.subTest(pasted=pasted[:20]):
+                self.assertEqual(envsurance.identity_from(pasted), key)
+                self.assertFalse(envsurance.holds_classic_identity(pasted))
+        self.assertIsNone(envsurance.identity_from(head + "\n" + middle))
+        self.assertIsNone(envsurance.identity_from(key[:-1]))
+        self.assertIsNone(envsurance.identity_from(key[:-1] + ("P" if key[-1] == "Q" else "Q")))
+        self.assertTrue(envsurance.holds_classic_identity(self.classic[:15] + "\n" + self.classic[15:]))
+
+    def test_checksums(self):
+        self.assertTrue(envsurance.checksum_holds("a", "2uel5l"))
+        self.assertTrue(envsurance.checksum_holds("abcdef", "qpzry9x8gf2tvdw0s3jn54khce6mua7lmqqqxw"))
+        self.assertTrue(envsurance.checksum_holds("split", "checkupstagehandshakeupstreamerranterredcaperred2y9e3w"))
+        self.assertFalse(envsurance.checksum_holds("abcdef", "qpzry9x8gf2tvdw0s3jn54khce6mua7lmqqqxx"))
+        self.assertFalse(envsurance.checksum_holds("a", "2uel5b"))
 
     def test_recipient(self):
         self.assertTrue(envsurance.is_recipient("age1pq1" + "q" * 1200))

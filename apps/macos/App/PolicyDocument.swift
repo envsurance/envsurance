@@ -21,8 +21,11 @@ struct PolicyDocument: View {
                 and Envsurance keeps no copy. Keep this page somewhere safe and private, apart from your backups.
                 """)
                 .font(.system(size: 12))
-            Text(identity)
-                .font(.system(size: 13, design: .monospaced))
+            // One line, so the key copies out of the PDF whole: the type shrinks until the key fits the page.
+            Text(verbatim: identity)
+                .font(.system(size: 12, design: .monospaced))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.black, lineWidth: 1))
