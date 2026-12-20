@@ -10,6 +10,16 @@ One Python script that backs up .env files and keys as post quantum encrypted sn
 
 Copy `envsurance.py` anywhere and run it with `python3`, or put it on your `PATH` as `envsurance`.
 
+## Install
+
+From the first release, 0.9.0, on, Homebrew installs it on a Mac or on Linux, with age and Python:
+
+```bash
+brew install envsurance/tap/envsurance-cli
+```
+
+That puts it on your `PATH` as `envsurance`. Or download `envsurance.py` from [the latest release](https://github.com/envsurance/envsurance/releases/latest), check it against the `SHA256SUMS` file beside it, and run it with `python3`.
+
 ## Make a key
 
 Envsurance uses post quantum keys only. If you set up the Mac app, use the key you saved then. Otherwise make one:

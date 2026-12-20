@@ -3,9 +3,10 @@
 # command line version and the shared rules, and the workflows themselves. Findings appear under the repo's
 # Security tab, Code scanning.
 #
-# Swift is analyzed while it is built, so its job runs the Mac app's gate (apps/macos/scripts/gate.sh) on a
-# macOS runner, with the same cache of built tools as .github/workflows/macos.yml. Python and the workflows
-# are read without a build. Each job may write findings to code scanning and nothing else, and needs no secret.
+# Swift is analyzed while it is built, so its job runs the Mac app's gate (apps/macos/scripts/gate.sh) on
+# GitHub's Xcode 27 runner, with the same cache of built tools as .github/workflows/macos.yml, which a run on
+# main saves for the pull requests that follow. Python and the workflows are read without a build. Each job
+# may write findings to code scanning and nothing else, and needs no secret.
 name: CodeQL
 
 on:
@@ -36,7 +37,7 @@ jobs:
       matrix:
         include:
           - language: swift
-            runner: macos-26
+            runner: xcode-27
             build-mode: manual
           - language: python
             runner: ubuntu-24.04

@@ -12,7 +12,7 @@ options:
 
 settings:
   base:
-    MARKETING_VERSION: '0.1.0'
+    MARKETING_VERSION: '0.9.0'
     CURRENT_PROJECT_VERSION: '1'
     SWIFT_VERSION: '6.0'
     SWIFT_TREAT_WARNINGS_AS_ERRORS: 'YES'
@@ -20,7 +20,8 @@ settings:
     ENABLE_HARDENED_RUNTIME: 'YES'
     ENABLE_USER_SCRIPT_SANDBOXING: 'YES'
     DEAD_CODE_STRIPPING: 'YES'
-    # Ad hoc signing until the Developer ID certificate exists. Releases sign in CI.
+    # Ad hoc signing, for the gate on a Mac and in CI. A release is signed in CI by scripts/sign-release.sh
+    # with Niche Nudge LLC's Developer ID (team 23AGGU6WG5), from .github/workflows/release.yml.
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: '-'
     DEVELOPMENT_TEAM: ''
