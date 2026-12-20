@@ -3,10 +3,14 @@
 # command line version and the shared rules, and the workflows themselves. Findings appear under the repo's
 # Security tab, Code scanning.
 #
-# Swift is analyzed while it is built, so its job runs the Mac app's gate (apps/macos/scripts/gate.sh) on
-# GitHub's Xcode 27 runner, with the same cache of built tools as .github/workflows/macos.yml, which a run on
-# main saves for the pull requests that follow. Python and the workflows are read without a build. Each job
-# may write findings to code scanning and nothing else, and needs no secret.
+# Swift is analyzed while it is built, so its job runs the Mac app's gate (apps/macos/scripts/gate.sh), with the
+# same cache of built tools as .github/workflows/macos.yml, which a run on main saves for the pull requests that
+# follow. That job runs on GitHub's macOS 26 runner with Xcode 26, not on the Xcode 27 runner the gate uses
+# elsewhere: CodeQL traces a build through Intel code that macOS 27 and Xcode 27 no longer ship, so it cannot
+# trace there, and it does not read Swift 6.4, which Xcode 27 brings (GitHub's changelog of 2026-10-19). The app
+# builds with Xcode 26 as well. Move the job back once GitHub announces CodeQL for Xcode 27. Python and the
+# workflows are read without a build. Each job may write findings to code scanning and nothing else, and needs
+# no secret.
 name: CodeQL
 
 on:
@@ -37,7 +41,7 @@ jobs:
       matrix:
         include:
           - language: swift
-            runner: xcode-27
+            runner: macos-26
             build-mode: manual
           - language: python
             runner: ubuntu-24.04
@@ -46,11 +50,27 @@ jobs:
             runner: ubuntu-24.04
             build-mode: none
     steps:
-      # Actions are pinned to a commit; the comment names the release that commit is. Dependabot updates both.
+      # Actions are pinned to a commit; the comment names the release that commit is. The dependency wave raises
+      # both, from what kit/base/pins.mjs lists.
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Xcode 26, the newest this runner holds, for CodeQL's Swift
+        if: matrix.language == 'swift'
+        run: |
+          set -euo pipefail
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' -print | sort -V | tail -n 1)
+          if [ -z "$xcode" ]; then
+            echo "::error::This runner holds no Xcode 26, which CodeQL's Swift needs."
+            find /Applications -maxdepth 1 -name 'Xcode*.app' -print
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          sw_vers
+          xcodebuild -version
+          swift --version
 
       - name: Start CodeQL
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
@@ -60,7 +80,7 @@ jobs:
 
       - name: Restore the tools the gate built before
         if: matrix.language == 'swift'
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             apps/macos/.build/tools/xcodegen

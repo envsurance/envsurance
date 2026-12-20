@@ -1,28 +1,28 @@
-# .github/dependabot.yml · kit: macos/1 · dependency updates for a Mac app's repo
+# .github/dependabot.yml · kit: macos/2 · Dependabot opens no pull request in a Mac app's repo
 # A starting point: once kit/install.sh has placed it, it is the project's own file.
 #
-# GitHub Actions: workflows pin each action to a commit, so their updates arrive here, once a
-# month, grouped into one pull request, and only for releases that are at least 7 days old.
-# Swift packages: add the block at the end once a Package.resolved lists a package from outside
-# the repo. Until then there is nothing for Dependabot to read.
+# The rule (pillar-security, Dependencies): alerts tell, nothing is opened or merged by a bot, and the
+# dependency wave clears what has gathered.
+#
+# Two switches in the repo, under Settings, then Advanced Security:
+#   Dependabot alerts             ON   an advisory for something the repo depends on shows under Security
+#   Dependabot security updates   OFF  with it on, Dependabot opens a pull request for each fix
+# This file cannot switch security updates off: only that setting can. The limit of 0 below switches off
+# version updates, the other kind of pull request.
+#
+# GitHub Actions: workflows pin each action to a commit. From the root of the repo this lists the pins
+# that have a newer release:  node ~/Documents/GitHub/skillz/kit/base/pins.mjs .
+# Swift packages: add the block at the end once a Package.resolved lists a package from outside the repo.
+# Until then there is nothing for Dependabot to read.
 # Tools the workflows download (XcodeGen) are pinned by version and SHA-256 in their scripts.
 # Dependabot does not see those: raise them by hand.
-#
-# This file does nothing until two switches are on in the repo, under Settings, then
-# Advanced Security: Dependabot alerts, and Dependabot security updates.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: monthly
-    cooldown:
-      default-days: 7
-    groups:
-      github-actions:
-        applies-to: version-updates
-        patterns:
-          - '*'
+      interval: monthly # the file format asks for one; with the limit at 0 nothing is opened
+    open-pull-requests-limit: 0
 
   # A Swift package with dependencies from outside the repo gets its own block:
   # - package-ecosystem: swift

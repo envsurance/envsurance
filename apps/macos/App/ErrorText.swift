@@ -14,6 +14,10 @@ enum ErrorText {
             return of(failure)
         case let failure as RestoreError:
             return of(failure)
+        case let failure as PasskeyError:
+            return of(failure)
+        case let failure as KeySlotError:
+            return of(failure)
         case let failure as ScanError:
             switch failure {
             case .missingFolder(let path):
@@ -91,6 +95,45 @@ enum ErrorText {
             return "That isn't a key Envsurance can use. Check that you copied the whole key."
         case .wrongKey:
             return "That key doesn't open this backup. Use the key you saved when you set up the Mac that made it."
+        }
+    }
+
+    private static func of(_ failure: PasskeyError) -> LocalizedStringResource {
+        switch failure {
+        case .canceled:
+            return "The passkey sheet was closed. Nothing changed."
+        case .unavailable:
+            return "This copy of Envsurance isn't signed for passkeys. The copy from envsurance.com or Homebrew is."
+        case .noSecret:
+            return """
+                That passkey can't seal a key: its passkey app doesn't offer what Envsurance needs. Use iCloud \
+                Keychain or a security key, and delete the passkey you just made in its app.
+                """
+        case .alreadyAdded:
+            return "That passkey is added already."
+        case .failed(let reason):
+            return "macOS didn't finish with the passkey: \(reason)"
+        case .noSlot:
+            return "That passkey has no slot in this backup folder. Use another passkey or your key."
+        case .otherKey:
+            return "That key isn't the one this Mac's backups use. Paste the key you saved for them."
+        }
+    }
+
+    private static func of(_ failure: KeySlotError) -> LocalizedStringResource {
+        switch failure {
+        case .unreadable:
+            return "That passkey's slot in your backup folder can't be read. Use your key instead."
+        case .laterVersion:
+            return "That passkey's slot comes from a newer Envsurance. Update this copy, or use your key."
+        case .wrongPasskey:
+            return "That passkey doesn't open its slot: the slot was changed. Use your key, then add the passkey again."
+        case .notAKey:
+            return "That passkey's slot opened, but what it holds isn't a key Envsurance can use."
+        case .notSaved(let reason):
+            return "The passkey's slot couldn't be saved in your backup folder: \(reason)"
+        case .notRemoved(let reason):
+            return "The passkey's slot couldn't be removed from your backup folder: \(reason)"
         }
     }
 

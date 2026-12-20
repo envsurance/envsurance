@@ -1,20 +1,22 @@
 // apps/macos/App/KeyEntry.swift (envsurance)
+import AuthenticationServices
 import EnvsuranceCore
 import SwiftUI
 
-/// Opens the chosen backup with the user's key. Nothing on this Mac changes until the user chooses what to
-/// restore, and the key is let go as soon as the backup is open.
+/// Opens the chosen backup with the user's key, or with a passkey that has a slot in the backup folder. Nothing on
+/// this Mac changes until the user chooses what to restore, and the key is let go as soon as the backup is open.
 struct KeyEntry: View {
     @Bindable var restore: RestoreModel
     let snapshot: SnapshotFile
+    @Environment(\.authorizationController) private var authorizationController
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             StepHeading(
                 title: "Open this backup",
                 detail: """
-                    Saved \(saved) on \(snapshot.mac). Paste the key you saved in your password manager to see \
-                    the files it holds.
+                    Saved \(saved) on \(snapshot.mac). Paste the key you saved in your password manager, or use \
+                    a passkey you added, to see the files it holds.
                     """
             )
             HStack {
@@ -36,6 +38,13 @@ struct KeyEntry: View {
                 .controlSize(.large)
                 .keyboardShortcut(.defaultAction)
                 .disabled(restore.key.isEmpty || restore.stage == .opening)
+                if restore.offersPasskeys {
+                    Button("Use a Passkey") {
+                        usePasskey()
+                    }
+                    .controlSize(.large)
+                    .disabled(restore.stage == .opening)
+                }
                 if restore.stage == .opening {
                     ProgressView()
                         .controlSize(.small)
@@ -70,6 +79,12 @@ struct KeyEntry: View {
     private func open() {
         Task {
             await restore.open()
+        }
+    }
+
+    private func usePasskey() {
+        Task {
+            await restore.openWithPasskey(using: authorizationController)
         }
     }
 }

@@ -1,7 +1,8 @@
 // apps/macos/App/SettingsView.swift (envsurance)
 import SwiftUI
 
-/// The Settings window: setup's steps 2 to 5 as tabs, Backups, and the switches. Every change is saved at once.
+/// The Settings window: setup's steps 2 to 5 as tabs, the key and its passkeys, Backups, and the switches. Every
+/// change is saved at once.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var editor: PlanEditor?
@@ -19,6 +20,8 @@ struct SettingsView: View {
                         .tabItem { Label("Leave Out", systemImage: "minus.circle") }
                     WhereWhenStep(editor: editor)
                         .tabItem { Label("Where and When", systemImage: "externaldrive") }
+                    KeySettings()
+                        .tabItem { Label("Key", systemImage: "key") }
                     BackupsView(restore: restore)
                         .tabItem { Label("Backups", systemImage: "clock.arrow.circlepath") }
                     GeneralSettings()

@@ -18,7 +18,8 @@ struct PolicyDocument: View {
             }
             Text("""
                 This key opens every backup Envsurance made on \(macName). Anyone who has it can open them, \
-                and Envsurance keeps no copy. Keep this page somewhere safe and private, apart from your backups.
+                and Envsurance never keeps it where it can be read. Keep this page somewhere safe and private, \
+                apart from your backups.
                 """)
                 .font(.system(size: 12))
             // One line, so the key copies out of the PDF whole: the type shrinks until the key fits the page.

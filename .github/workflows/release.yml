@@ -27,6 +27,11 @@
 #
 # The gate runs first, from scratch: no cache is restored, so age is built again from its source and
 # checked against apps/macos/scripts/age-build.sha256. What is signed is the app that gate built and tested.
+# Signing embeds the Developer ID provisioning profile apps/macos/Config/Envsurance.provisionprofile, which
+# authorizes the link to envsurance.com that passkeys need, and signs with Config/Envsurance-Release.entitlements.
+# The profile is committed: it is not a secret, since every copy of the app carries it. Before notarizing, the
+# signed app is started once, because macOS kills an app at launch when its profile doesn't authorize what it
+# claims.
 name: Release
 run-name: ${{ inputs.make_draft && 'Draft release' || 'Test release' }} from ${{ github.ref_name }}
 
@@ -168,6 +173,9 @@ jobs:
           echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
           echo "SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
 
+      - name: Icon of the built app
+        run: bash apps/macos/scripts/check-icon.sh
+
       - name: Sign the app
         run: |
           set -euo pipefail
@@ -175,13 +183,30 @@ jobs:
           built=apps/macos/.build/gate/xcode/Build/Products/Release/Envsurance.app
           ditto "$built" "$RUNNER_TEMP/release/Envsurance.app"
           bash apps/macos/scripts/sign-release.sh "$RUNNER_TEMP/release/Envsurance.app" "$SIGNING_IDENTITY" \
-            "$KEYCHAIN" "$TEAM_ID" "$GITHUB_RUN_NUMBER"
+            "$KEYCHAIN" "$TEAM_ID" "$GITHUB_RUN_NUMBER" apps/macos/Config/Envsurance.provisionprofile
 
       - name: What the signed app may do
         working-directory: apps/macos
         run: >-
-          bash scripts/check-entitlements.sh "$RUNNER_TEMP/release/Envsurance.app" Config/Envsurance.entitlements
-          --no-network --helpers Config/Helper.entitlements
+          bash scripts/check-entitlements.sh "$RUNNER_TEMP/release/Envsurance.app"
+          Config/Envsurance-Release.entitlements --no-network --helpers Config/Helper.entitlements
+
+      - name: The signed app starts
+        run: |
+          set -euo pipefail
+          # macOS stops an app at launch, with signal 9, when its profile doesn't authorize what it claims.
+          "$RUNNER_TEMP/release/Envsurance.app/Contents/MacOS/Envsurance" > "$RUNNER_TEMP/launch.log" 2>&1 &
+          pid=$!
+          sleep 10
+          if ! kill -0 "$pid" 2> /dev/null; then
+            cat "$RUNNER_TEMP/launch.log"
+            status=0
+            wait "$pid" || status=$?
+            echo "::error::The signed app stopped at launch (status $status). Check the provisioning profile."
+            exit 1
+          fi
+          kill "$pid"
+          echo "The signed app ran for 10 seconds."
 
       - name: Notarize, staple and check the app
         run: bash apps/macos/scripts/notarize.sh "$RUNNER_TEMP/release/Envsurance.app" "$NOTARY_PROFILE" "$KEYCHAIN"
