@@ -34,9 +34,27 @@ pbcopy < /dev/null
 
 The last line clears the key from your clipboard. [shared/FORMAT.md](shared/FORMAT.md) describes the format in full.
 
+## Install
+
+The first release, 0.9.0, comes out as a public beta once passkeys and the website are live. From then on there are two ways to install each version.
+
+The Mac app, for macOS 15 or later: download `Envsurance-0.9.0.dmg` from [Releases](https://github.com/envsurance/envsurance/releases), open it and drag Envsurance into Applications. Or use Homebrew:
+
+```bash
+brew install envsurance/tap/envsurance
+```
+
+The command line version, on a Mac or on Linux: download `envsurance.py` from the same release, or use Homebrew, which brings age and Python with it:
+
+```bash
+brew install envsurance/tap/envsurance-cli
+```
+
+Every release lists the SHA-256 of its files in `SHA256SUMS`. The app is signed by Niche Nudge LLC and notarized by Apple, and every release is built by this repo's [release workflow](.github/workflows/release.yml), never on a laptop.
+
 ## Status
 
-Built so far: setup from start to finish, with your key, its one page policy and the first encrypted backup; backups that run by themselves in all three timing modes, catching up after sleep; new files and projects, with notifications; Backups and restores, in place or to a new folder, and from setup; the menu, Settings and the app's own icon; the age tools the app carries, built from age's source; and the command line version. Next come passkeys, so a restore can open with Touch ID, once Envsurance's Apple developer account is approved, and then the first signed release.
+Built so far: setup from start to finish, with your key, its one page policy and the first encrypted backup; backups that run by themselves in all three timing modes, catching up after sleep; new files and projects, with notifications; Backups and restores, in place or to a new folder, and from setup; the menu, Settings and the app's own icon; the age tools the app carries, built from age's source; and the command line version. Envsurance's Apple developer account is approved, and the workflow that signs, notarizes and publishes a release is in place. Next come passkeys, so a restore can open with Touch ID, and the website, then the first release, 0.9.0, a public beta.
 
 ## Pricing
 
@@ -44,7 +62,13 @@ Envsurance is free for individuals. Companies that use it are expected to pay $2
 
 ## Support Envsurance
 
-If Envsurance helps you, you'll be able to support it through GitHub Sponsors or Stripe. Both open with the first release.
+If Envsurance helps you or your company, you can support it:
+
+- **Company support:** $25 per developer per year, with the number of developers set at checkout. [Pay with Stripe](https://buy.stripe.com/fZu14fcBSb2s35j9BUeQM01).
+- **Pay what you want:** [pay with Stripe](https://buy.stripe.com/6oUaEP9pGfiI35j4hAeQM00).
+- **GitHub Sponsors:** [sponsor Envsurance](https://github.com/sponsors/envsurance).
+
+Payments go to Niche Nudge LLC, which makes Envsurance.
 
 ## How the repo is laid out
 

@@ -35,7 +35,7 @@ import uuid
 import zlib
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.9.0"
 
 # The groups the Mac app offers, and what every set of rules leaves out. shared/file-rules/vectors.json holds
 # a copy, and the tests fail when these drift from it.

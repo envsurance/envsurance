@@ -1,0 +1,240 @@
+# .github/workflows/release.yml (envsurance)
+# Builds a release of Envsurance: the Mac app, signed with Niche Nudge LLC's Developer ID, notarized by Apple
+# and stapled, in a disk image that is signed, notarized and stapled too; the command line version; and
+# SHA256SUMS, with the SHA-256 of both. Run it by hand, on main: the Actions tab, Release, Run workflow.
+#
+# The version is MARKETING_VERSION in apps/macos/project.yml, and VERSION in apps/cli/envsurance.py has to
+# be the same (.github/scripts/release-version.sh checks). The build number is this workflow's run number.
+#
+# make_draft off, the default: a test of the whole release. Everything is built, signed, notarized and
+# checked, and the files are kept as an artifact of the run for 7 days. Nothing is published.
+# make_draft on: the same, then a draft release "Envsurance VERSION" with the three files, its notes from
+# .github/release-notes/VERSION.md followed by GitHub's list of the merged pull requests. Publishing the
+# draft on github.com is the final OK: it makes the tag vVERSION on the commit this run built, and the
+# Homebrew tap (envsurance/homebrew-tap) proposes the new version the next day.
+#
+# It runs only from main, in the environment release, which only main may use and which holds the secrets:
+#   DEVELOPER_ID_P12           the Developer ID Application certificate with its private key: the .p12
+#                              file Keychain Access exports, as base64
+#   DEVELOPER_ID_P12_PASSWORD  the password the .p12 was exported with
+#   NOTARY_KEY_P8              the App Store Connect API key notarytool uses (a Team key with Developer
+#                              access): the .p8 file, as base64 or as the file's text
+#   NOTARY_KEY_ID              that key's Key ID
+#   NOTARY_ISSUER_ID           the Issuer ID shown above the team's keys
+# They go into a keychain made for this run, which the last step removes. The certificate and the key are
+# files only between being decoded and imported, in a folder of the runner that only this run can read,
+# removed in the same step. Nothing prints them, and GitHub masks them in the log.
+#
+# The gate runs first, from scratch: no cache is restored, so age is built again from its source and
+# checked against apps/macos/scripts/age-build.sha256. What is signed is the app that gate built and tested.
+name: Release
+run-name: ${{ inputs.make_draft && 'Draft release' || 'Test release' }} from ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      make_draft:
+        description: Make a draft release from this build
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # Niche Nudge LLC's team at Apple. Not a secret: every signature the team makes names it.
+  TEAM_ID: 23AGGU6WG5
+  NOTARY_PROFILE: envsurance-notary
+
+jobs:
+  release:
+    name: Release
+    if: github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    environment: release
+    timeout-minutes: 120
+    permissions:
+      # To create the draft release, and nothing more
+      contents: write
+    steps:
+      # Actions are pinned to a commit; the comment names the release that commit is. Dependabot updates both.
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Xcode and Swift on this runner
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: The version
+        id: version
+        run: |
+          version=$(bash .github/scripts/release-version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Envsurance $version, build $GITHUB_RUN_NUMBER, from $GITHUB_SHA"
+
+      - name: No release of this version yet, and its notes are written
+        if: inputs.make_draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::A release v$VERSION exists already, as a draft or published. Raise the version first."
+            exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" > /dev/null 2>&1; then
+            echo "::error::The tag v$VERSION exists already. Raise the version first."
+            exit 1
+          fi
+          if [ ! -s ".github/release-notes/$VERSION.md" ]; then
+            echo "::error::.github/release-notes/$VERSION.md is missing. Write the release notes first."
+            exit 1
+          fi
+
+      - name: Gate, from scratch
+        run: bash apps/macos/scripts/gate.sh
+
+      - name: Command line gate, with the age the gate built
+        env:
+          ENVSURANCE_REQUIRE_AGE: '1'
+        run: PATH="$PWD/apps/macos/.build/tools/age/terminal:$PATH" bash apps/cli/scripts/gate.sh
+
+      - name: Signing keychain
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          missing=
+          for name in DEVELOPER_ID_P12 DEVELOPER_ID_P12_PASSWORD NOTARY_KEY_P8 NOTARY_KEY_ID NOTARY_ISSUER_ID; do
+            [ -n "${!name:-}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::The environment release lacks these secrets:$missing"
+            exit 1
+          fi
+
+          umask 077
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          password=$(openssl rand -hex 32)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+
+          secrets=$(mktemp -d "$RUNNER_TEMP/secrets.XXXXXX")
+          trap 'rm -rf "$secrets"' EXIT
+          printf '%s' "$DEVELOPER_ID_P12" | base64 --decode > "$secrets/developer-id.p12"
+          security import "$secrets/developer-id.p12" -k "$keychain" -f pkcs12 \
+            -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          case "$NOTARY_KEY_P8" in
+            *'BEGIN PRIVATE KEY'*) printf '%s\n' "$NOTARY_KEY_P8" > "$secrets/notary.p8" ;;
+            *) printf '%s' "$NOTARY_KEY_P8" | base64 --decode > "$secrets/notary.p8" ;;
+          esac
+          xcrun notarytool store-credentials "$NOTARY_PROFILE" --key "$secrets/notary.p8" \
+            --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" --keychain "$keychain"
+          rm -rf "$secrets"
+
+          # codesign looks in this keychain first, then in the ones the runner had
+          keychains=("$keychain")
+          while IFS= read -r line; do
+            line=${line#*\"}
+            line=${line%\"*}
+            if [ -n "$line" ]; then keychains+=("$line"); fi
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "${keychains[@]}"
+
+          # Valid identities only: one whose chain macOS does not trust is left out
+          identity=$(security find-identity -v -p codesigning "$keychain" |
+            grep -F -e '"Developer ID Application: ' | grep -F -e "($TEAM_ID)\"" | awk '{ print $2; exit }') ||
+            identity=
+          if [ -z "$identity" ]; then
+            security find-identity -p codesigning "$keychain"
+            echo "::error::The keychain holds no valid Developer ID Application identity of team $TEAM_ID."
+            exit 1
+          fi
+          echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          echo "SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+
+      - name: Sign the app
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release"
+          built=apps/macos/.build/gate/xcode/Build/Products/Release/Envsurance.app
+          ditto "$built" "$RUNNER_TEMP/release/Envsurance.app"
+          bash apps/macos/scripts/sign-release.sh "$RUNNER_TEMP/release/Envsurance.app" "$SIGNING_IDENTITY" \
+            "$KEYCHAIN" "$TEAM_ID" "$GITHUB_RUN_NUMBER"
+
+      - name: What the signed app may do
+        working-directory: apps/macos
+        run: >-
+          bash scripts/check-entitlements.sh "$RUNNER_TEMP/release/Envsurance.app" Config/Envsurance.entitlements
+          --no-network --helpers Config/Helper.entitlements
+
+      - name: Notarize, staple and check the app
+        run: bash apps/macos/scripts/notarize.sh "$RUNNER_TEMP/release/Envsurance.app" "$NOTARY_PROFILE" "$KEYCHAIN"
+
+      - name: Disk image
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: >-
+          bash apps/macos/scripts/make-dmg.sh "$RUNNER_TEMP/release/Envsurance.app" "$VERSION" "$RUNNER_TEMP/dist"
+          "$SIGNING_IDENTITY" "$KEYCHAIN"
+
+      - name: Notarize, staple and check the disk image
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: >-
+          bash apps/macos/scripts/notarize.sh "$RUNNER_TEMP/dist/Envsurance-$VERSION.dmg" "$NOTARY_PROFILE"
+          "$KEYCHAIN"
+
+      - name: SHA256SUMS
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          cp apps/cli/envsurance.py "$RUNNER_TEMP/dist/envsurance.py"
+          cd "$RUNNER_TEMP/dist"
+          shasum -a 256 "Envsurance-$VERSION.dmg" envsurance.py > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Keep the files of this run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: envsurance-${{ steps.version.outputs.version }}-build-${{ github.run_number }}
+          path: ${{ runner.temp }}/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Draft release
+        if: inputs.make_draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "Envsurance $VERSION" --notes "$(cat ".github/release-notes/$VERSION.md")" --generate-notes \
+            "$RUNNER_TEMP/dist/Envsurance-$VERSION.dmg" "$RUNNER_TEMP/dist/envsurance.py" \
+            "$RUNNER_TEMP/dist/SHA256SUMS"
+          echo "The draft is ready to read and publish: https://github.com/$GITHUB_REPOSITORY/releases"
+
+      - name: Remove the signing keychain
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/release.keychain-db" ]; then
+            security delete-keychain "$RUNNER_TEMP/release.keychain-db"
+          fi
+          find "$RUNNER_TEMP" -maxdepth 1 -name 'secrets.*' -exec rm -rf {} +
