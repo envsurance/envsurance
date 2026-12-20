@@ -1,11 +1,14 @@
 // apps/macos/App/KeyStep.swift (envsurance)
+import AuthenticationServices
 import EnvsuranceCore
 import SwiftUI
 
 /// Step 6: the key. Envsurance makes a post-quantum key, the user saves it and pastes it back, and the app
-/// keeps only its public half. A user who already has a key pastes that one instead.
+/// keeps only its public half. A user who already has a key pastes that one instead. Once the key is confirmed, a
+/// passkey can seal it, so the backups open with Touch ID or a security key too.
 struct KeyStep: View {
     @Bindable var setup: SetupModel
+    @Environment(\.authorizationController) private var authorizationController
 
     var body: some View {
         ScrollView {
@@ -13,8 +16,8 @@ struct KeyStep: View {
                 StepHeading(
                     title: "Save your key",
                     detail: """
-                        This key is the only way to open your backups, and Envsurance doesn't keep a copy. \
-                        Put it in your password manager now.
+                        This key opens your backups. Envsurance never keeps it where it can be read, so put it \
+                        in your password manager now.
                         """
                 )
                 Label("Post quantum: ML-KEM-768 with X25519", systemImage: "lock.shield")
@@ -37,6 +40,21 @@ struct KeyStep: View {
                         Image(systemName: setup.keyIsConfirmed ? "checkmark.circle.fill" : "info.circle")
                             .foregroundStyle(setup.keyIsConfirmed ? Theme.brand : Color.secondary)
                     }
+                }
+                if setup.keyIsConfirmed {
+                    Divider()
+                    PasskeysPanel(
+                        shelf: setup.passkeys,
+                        blocked: setup.passkeyBlock,
+                        add: {
+                            Task {
+                                await setup.addPasskey(using: authorizationController)
+                            }
+                        },
+                        remove: { slot in
+                            setup.removePasskey(slot)
+                        }
+                    )
                 }
             }
             .padding(32)

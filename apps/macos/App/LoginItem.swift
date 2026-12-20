@@ -13,11 +13,21 @@ enum LoginItem {
         SMAppService.mainApp.status == .requiresApproval
     }
 
+    /// Turns opening at login on or off. Turning it off when macOS has no login item for this copy does nothing:
+    /// macOS answers that with "Operation not permitted". Turning it on can fail the same way when the user switched
+    /// Envsurance off in Login Items, or when an earlier build of the same app holds the item, which happens to
+    /// builds signed ad hoc, as the gate signs: then the item is switched in System Settings.
     static func set(_ on: Bool) throws {
+        let service = SMAppService.mainApp
         if on {
-            try SMAppService.mainApp.register()
-        } else {
-            try SMAppService.mainApp.unregister()
+            try service.register()
+        } else if service.status != .notRegistered, service.status != .notFound {
+            try service.unregister()
         }
+    }
+
+    /// Opens System Settings at Login Items, where the user allows or switches the item themselves.
+    static func openSettings() {
+        SMAppService.openSystemSettingsLoginItems()
     }
 }

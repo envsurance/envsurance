@@ -1,8 +1,7 @@
 # .github/FUNDING.yml (envsurance)
 # The Sponsor button of this repo, which shows while Sponsorships is switched on in the repo's settings,
-# under General, then Features. It offers GitHub Sponsors for the envsurance org, and the Support section of
-# the README, which holds both Stripe links. Once envsurance.com serves /support, that page takes the
-# README's place here.
+# under General, then Features. It offers GitHub Sponsors for the envsurance org, and envsurance.com/support,
+# which holds company support and pay what you want, both through Stripe.
 github: envsurance
 custom:
-  - https://github.com/envsurance/envsurance#support-envsurance
+  - https://envsurance.com/support

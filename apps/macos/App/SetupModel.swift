@@ -1,14 +1,17 @@
 // apps/macos/App/SetupModel.swift (envsurance)
+import AuthenticationServices
 import EnvsuranceCore
 import Foundation
 import Observation
+import SwiftUI
 
 /// The state of the setup window: the step, the choices, the key, and the first snapshot.
 @Observable
 final class SetupModel {
     var step: SetupStep = .welcome
-    /// The choices of steps 2 to 5. Replaced with the saved choices when the window opens.
-    private(set) var editor = PlanEditor(settings: Settings())
+    /// The choices of steps 2 to 5. Replaced with the saved choices when the window opens. `Settings` is named with
+    /// its module in this file: SwiftUI, imported here for `AuthorizationController`, has a `Settings` scene too.
+    private(set) var editor = PlanEditor(settings: EnvsuranceCore.Settings())
 
     /// The new key, while setup shows it. Let go of when setup finishes.
     private(set) var key: AgeKey?
@@ -24,6 +27,11 @@ final class SetupModel {
     var ownKey = ""
     private(set) var keyNote: LocalizedStringResource?
     private(set) var policyNote: LocalizedStringResource?
+    /// The passkeys of the confirmed key in the backup folder.
+    let passkeys = PasskeyShelf()
+    /// The confirmed key, held so a passkey can seal it, and let go of with the new key once the first snapshot is
+    /// saved. A key that came from setup's restore is not held: its passkeys are added in Settings.
+    private var heldIdentity: String?
 
     private(set) var firstBackup: FirstBackup = .notStarted
     /// Setup's restore from a backup, while its sheet is open.
@@ -32,7 +40,7 @@ final class SetupModel {
     private var started = false
 
     /// Starts from the saved choices, once, when the window first opens.
-    func start(with settings: Settings) {
+    func start(with settings: EnvsuranceCore.Settings) {
         guard !started else {
             return
         }
@@ -95,12 +103,14 @@ final class SetupModel {
             return
         }
         recipient = key.recipient
+        heldIdentity = key.identity
         confirmation = ""
         if Clipboard.clear(ifHolding: key.identity) {
             keyNote = "Key confirmed. Envsurance cleared it from your clipboard."
         } else {
             keyNote = "Key confirmed."
         }
+        passkeys.load(backupFolder: editor.destination?.folder, recipient: recipient)
     }
 
     /// Uses the key the user pasted: keeps its public half, then lets the key go.
@@ -108,16 +118,50 @@ final class SetupModel {
         keyProblem = nil
         do {
             let found = try await tool.recipient(forPasted: ownKey)
-            if let identity = AgeFormat.identity(from: ownKey) {
+            let identity = AgeFormat.identity(from: ownKey)
+            if let identity {
                 _ = Clipboard.clear(ifHolding: identity)
             }
             recipient = found
+            heldIdentity = identity
             ownKey = ""
             key = nil
             keyNote = "Your key is set. Envsurance keeps only its public half."
+            passkeys.load(backupFolder: editor.destination?.folder, recipient: found)
         } catch {
             keyProblem = ErrorText.of(error)
         }
+    }
+
+    // MARK: Passkeys
+
+    /// Why a passkey can't be added in setup, or nil when one can.
+    var passkeyBlock: LocalizedStringResource? {
+        if !PasskeySupport.isAvailable {
+            return "This copy of Envsurance isn't signed for passkeys. The copy from envsurance.com or Homebrew is."
+        }
+        if editor.destination == nil {
+            return "Choose where backups go first, under Where and when."
+        }
+        if heldIdentity == nil {
+            return "Add a passkey later in Settings, under Key, where you paste your key once."
+        }
+        return nil
+    }
+
+    /// Adds a passkey that seals the confirmed key, with its slot in the backup folder.
+    func addPasskey(using controller: AuthorizationController) async {
+        guard let heldIdentity, let recipient, let folder = editor.destination?.folder else {
+            return
+        }
+        await passkeys.add(identity: heldIdentity, recipient: recipient, backupFolder: folder, using: controller)
+    }
+
+    func removePasskey(_ slot: KeySlot) {
+        guard let folder = editor.destination?.folder else {
+            return
+        }
+        passkeys.remove(slot, backupFolder: folder)
     }
 
     /// Saves the policy PDF where the user chooses, never inside the backup folder: a key kept beside the
@@ -209,7 +253,8 @@ final class SetupModel {
         if let found = restore.keyRecipient {
             recipient = found
             key = nil
-            keyNote = "You opened a backup with your key, so new backups use the same key."
+            keyNote = "You opened a backup, so new backups use the key that opened it."
+            passkeys.load(backupFolder: places.backupFolder, recipient: found)
         }
         endRestore()
         editor.startScan()
@@ -240,6 +285,7 @@ final class SetupModel {
             }
             // The key's work is done: the app keeps its public half only.
             key = nil
+            heldIdentity = nil
         } catch {
             firstBackup = .failed(ErrorText.of(error))
         }

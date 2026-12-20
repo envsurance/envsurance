@@ -5,7 +5,7 @@ Thanks for helping. Envsurance is small on purpose, so please open an issue to t
 
 ## How the repo is laid out
 
-- `apps/macos`: the Mac app. `App` is the app itself, kept thin. `Packages/EnvsuranceCore` holds the logic with its tests. `Config` holds the entitlements of the app and of the tools it carries. `scripts` holds the gate and what it runs.
+- `apps/macos`: the Mac app. `App` is the app itself, kept thin, with its icon in `AppIcon.icon`, an Icon Composer file. `Packages/EnvsuranceCore` holds the logic with its tests. `Config` holds the entitlements of the app and of the tools it carries: one file for the builds anyone makes, and one each for a release and for a maintainer's test copy, which add the link to envsurance.com that passkeys need. `scripts` holds the gate and what it runs.
 - `apps/cli`: the command line version, `envsurance.py`, with its tests and its gate in `scripts/gate.sh`.
 - `shared`: what every version uses. `FORMAT.md` is the snapshot format, and `file-rules` holds the reference implementation of the file rules with the test cases every version runs.
 
@@ -17,7 +17,9 @@ You need a Mac with macOS 15 or later, Xcode (from the App Store, opened once), 
 bash apps/macos/scripts/gate.sh
 ```
 
-The gate checks that the shared test vectors are current, builds age and age-keygen from age's source and checks them against `apps/macos/scripts/age-build.sha256`, runs the tests of `EnvsuranceCore`, generates the Xcode project from `project.yml`, builds the app for Apple silicon and Intel with warnings as errors, and checks the permissions of the built app and of the tools it carries. It writes a log of the run, with how long each step took, to `apps/macos/.build/gate/last-run.log`. CI runs the same gate on every pull request, and a pull request can merge once this gate and the command line version's gate are both green.
+The gate checks that the shared test vectors are current, builds age and age-keygen from age's source and checks them against `apps/macos/scripts/age-build.sha256`, runs the tests of `EnvsuranceCore`, generates the Xcode project from `project.yml`, builds the app for Apple silicon and Intel with warnings as errors, and checks the permissions of the built app and of the tools it carries. It writes a log of the run, with how long each step took, to `apps/macos/.build/gate/last-run.log`. CI runs the same gate on every pull request, then checks the built app's icon and runs the command line version's gate, all in one check, "typecheck, lint, test". A pull request can merge once that check is green, and it is merged as one squashed commit.
+
+Passkeys need a copy of the app signed with the team's identity and a provisioning profile, which a build of your own can't carry: in it, the Passkeys section says so and everything else works. Maintainers test passkeys with `apps/macos/scripts/install-test-copy.sh`.
 
 The command line version's gate is `bash apps/cli/scripts/gate.sh`. It needs Python 3.9 or later, and age 1.3 or later on your `PATH` for the tests that back up and restore for real; without age they are skipped, and CI runs them.
 

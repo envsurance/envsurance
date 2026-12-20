@@ -1,20 +1,22 @@
 # .github/workflows/macos.yml (envsurance)
-# The gate of the Mac app, on every pull request, and by hand.
+# The one required check of the repo, "typecheck, lint, test": the gates of the Mac app and of the command line
+# version, on every pull request, and by hand.
 #
-# One job on GitHub's Xcode 27 runner (macOS 27, Xcode 27, the same major Xcode and SDK as Josh's Mac):
-# apps/macos/scripts/gate.sh, the same gate as on the Mac. It fetches XcodeGen and Go at the releases the
-# scripts pin, checks each by its SHA-256, and builds age from its source. The job reads the repo and needs
-# no secret.
+# One job on GitHub's Xcode 27 runner (macOS 27, Xcode 27, the same major Xcode and SDK as Josh's Mac). First
+# apps/macos/scripts/gate.sh, the same gate as on the Mac: it fetches XcodeGen and Go at the releases the scripts
+# pin, checks each by its SHA-256, builds age from its source, runs the package tests and builds the app. Then the
+# icon of the built app (apps/macos/scripts/check-icon.sh), and the command line version's gate with the age the
+# Mac gate just built, so the one check covers both versions. .github/workflows/cli.yml runs the command line
+# gate on Linux too, as a check that alerts and blocks nothing. The job reads the repo and needs no secret.
 #
 # It runs on every pull request, whatever the pull request changes, because the ruleset on main requires its
-# check, "macOS gate", before a merge: a check that a path filter skipped would never report, and the pull
-# request would wait for it forever. On main, .github/workflows/codeql.yml runs the same gate.
+# check before a merge: a check that a path filter skipped would never report, and the pull request would wait
+# for it forever.
 #
 # What the gate builds into .build/tools is cached between runs, keyed by the scripts that pin it. A pull
-# request's cache is its own, so nothing a pull request builds reaches a run on main; a pull request starts
-# from main's cache, which the CodeQL run on main saves. Every run checks the cached builds of age against
-# the committed apps/macos/scripts/age-build.sha256 and signs the helpers afresh. The release workflow never
-# restores this cache.
+# request's cache is its own, so nothing a pull request builds reaches a run on main; a pull request starts from
+# main's cache, which the CodeQL run on main saves. Every run checks the cached builds of age against the committed
+# apps/macos/scripts/age-build.sha256 and signs the helpers afresh. The release workflow never restores this cache.
 name: macOS
 
 on:
@@ -31,11 +33,12 @@ concurrency:
 
 jobs:
   gate:
-    name: macOS gate
+    name: typecheck, lint, test
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
-      # Actions are pinned to a commit; the comment names the release that commit is. Dependabot updates both.
+      # Actions are pinned to a commit; the comment names the release that commit is. The dependency wave raises
+      # both, from what kit/base/pins.mjs lists.
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,7 +51,7 @@ jobs:
           swift --version
 
       - name: Restore the tools the gate built before
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             apps/macos/.build/tools/xcodegen
@@ -58,5 +61,13 @@ jobs:
             macos-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/macos/scripts/install-xcodegen.sh',
             'apps/macos/scripts/build-age.sh', 'apps/macos/Config/Helper.entitlements') }}
 
-      - name: Gate
+      - name: Gate of the Mac app
         run: bash apps/macos/scripts/gate.sh
+
+      - name: Icon of the built app
+        run: bash apps/macos/scripts/check-icon.sh
+
+      - name: Gate of the command line version, with the age the gate built
+        env:
+          ENVSURANCE_REQUIRE_AGE: '1'
+        run: PATH="$PWD/apps/macos/.build/tools/age/terminal:$PATH" bash apps/cli/scripts/gate.sh

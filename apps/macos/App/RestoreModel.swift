@@ -1,8 +1,10 @@
 // apps/macos/App/RestoreModel.swift (envsurance)
 import AppKit
+import AuthenticationServices
 import EnvsuranceCore
 import Observation
 import OSLog
+import SwiftUI
 
 /// One restore, from choosing a backup to putting its files back. The Backups window, the Backups tab of
 /// Settings and setup's restore each hold one. The key lives only while a backup is being opened, and the files
@@ -54,6 +56,8 @@ final class RestoreModel {
 
     private(set) var places: Places?
     private(set) var snapshots: [SnapshotFile] = []
+    /// The passkeys' slots in the backup folder, of every key: a slot of an older key opens the backups that key made.
+    private(set) var slots: [KeySlot] = []
     private(set) var listProblem: LocalizedStringResource?
     /// The chosen backup.
     var selectedID: SnapshotFile.ID?
@@ -102,8 +106,10 @@ final class RestoreModel {
                 throw AppProblem.folderGone(places.backupFolder.path)
             }
             snapshots = try SnapshotFile.list(in: picked)
+            slots = KeySlotStore.list(in: picked).slots
         } catch {
             snapshots = []
+            slots = []
             listProblem = ErrorText.of(error)
         }
         if let id, id != selectedID, snapshots.contains(where: { $0.id == id }) {
@@ -147,9 +153,15 @@ final class RestoreModel {
         key = Clipboard.text ?? ""
     }
 
-    /// Opens the chosen backup with the key, and compares each file with this Mac.
+    /// Whether the chosen backup can be opened with a passkey: this copy of the app can use passkeys, and the backup
+    /// folder holds a slot.
+    var offersPasskeys: Bool {
+        PasskeySupport.isAvailable && !slots.isEmpty
+    }
+
+    /// Opens the chosen backup with the key the user typed or pasted, and compares each file with this Mac.
     func open() async {
-        guard let snapshot = selected, let places, stage == .locked else {
+        guard selected != nil, stage == .locked else {
             return
         }
         guard let identity = AgeFormat.identity(from: key) else {
@@ -158,6 +170,40 @@ final class RestoreModel {
         }
         problem = nil
         stage = .opening
+        await open(identity: identity)
+    }
+
+    /// Opens the chosen backup with a passkey: macOS's sheet offers the passkeys that have a slot here, the one the
+    /// user picks opens its slot, and the key in it opens the backup.
+    func openWithPasskey(using controller: AuthorizationController) async {
+        guard selected != nil, stage == .locked else {
+            return
+        }
+        problem = nil
+        stage = .opening
+        let identity: String
+        do {
+            let used = try await Passkeys.use(slots, using: controller)
+            identity = try used.slot.open(with: used.secret)
+        } catch PasskeyError.canceled {
+            stage = .locked
+            return
+        } catch {
+            logger.error("A passkey did not open its slot")
+            problem = ErrorText.of(error)
+            stage = .locked
+            return
+        }
+        await open(identity: identity)
+    }
+
+    /// Opens the chosen backup with `identity`, and compares each file with this Mac. The key is let go of as soon
+    /// as the backup is open.
+    private func open(identity: String) async {
+        guard let snapshot = selected, let places else {
+            stage = .locked
+            return
+        }
         do {
             let access = try FolderAccess.open([places.backupFolder] + places.folders)
             defer { access.close() }

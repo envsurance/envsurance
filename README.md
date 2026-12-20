@@ -13,13 +13,14 @@ Envsurance keeps encrypted, dated backups of the .env files and keys on your Mac
 - Encrypts a snapshot of them with [age](https://age-encryption.org), using a post quantum key, and writes it to a folder you pick, such as iCloud Drive or Google Drive, so your sync app carries it off your Mac.
 - Takes a new snapshot when your files change, on a schedule, or at a set time, and keeps every earlier one. A new file in a project it already backs up goes into the next snapshot; a new project waits until you include it or leave it out.
 - Restores from any snapshot, in Backups: put files back where they were, after it saves the versions they replace so you can undo, or copy them into a new folder to compare. A new Mac can start from your backups during setup.
+- Opens your backups with a passkey too, if you add one: Touch ID or your Mac's password for a passkey in iCloud Keychain, or a security key from macOS 26.4. The passkey seals a copy of your key in your backup folder, and only that passkey opens it.
 - Comes as a command line script too, for Linux machines, servers and scheduled jobs, writing and reading the same snapshots.
 
 ## What it never does
 
-- It never connects to the internet. The app has no network permission at all, and every build is checked for one. Links you click open in your browser.
+- It never connects to the internet. The app has no network permission at all, and every build is checked for one. Links you click open in your browser. Passkeys don't change that: macOS itself checks the app's link to envsurance.com.
 - It has no account, no tracking and no analytics.
-- It never stores your key. You keep it in your password manager.
+- It never stores your key where it can be read. You keep it in your password manager. A passkey you add keeps a sealed copy that only that passkey opens.
 - It never locks you in. Every snapshot opens with the open source age tool and tar, without Envsurance.
 
 ## Restore without the app
@@ -32,7 +33,7 @@ age -d -i <(pbpaste) env-2026-12-17_09-30-00.tar.gz.age | tar -xzf - -C ~/Restor
 pbcopy < /dev/null
 ```
 
-The last line clears the key from your clipboard. [shared/FORMAT.md](shared/FORMAT.md) describes the format in full.
+The last line clears the key from your clipboard. [shared/FORMAT.md](shared/FORMAT.md) describes the format in full, and [envsurance.com/help](https://envsurance.com/help) walks through every way to restore.
 
 ## Install
 
@@ -54,7 +55,7 @@ Every release lists the SHA-256 of its files in `SHA256SUMS`. The app is signed 
 
 ## Status
 
-Built so far: setup from start to finish, with your key, its one page policy and the first encrypted backup; backups that run by themselves in all three timing modes, catching up after sleep; new files and projects, with notifications; Backups and restores, in place or to a new folder, and from setup; the menu, Settings and the app's own icon; the age tools the app carries, built from age's source; and the command line version. Envsurance's Apple developer account is approved, and the workflow that signs, notarizes and publishes a release is in place. Next come passkeys, so a restore can open with Touch ID, and the website, then the first release, 0.9.0, a public beta.
+Built so far: setup from start to finish, with your key, its one page policy and the first encrypted backup; backups that run by themselves in all three timing modes, catching up after sleep; new files and projects, with notifications; Backups and restores, in place or to a new folder, and from setup; passkeys, so a backup opens with Touch ID or a security key; the menu, Settings and the app's own icon, made in Icon Composer; the age tools the app carries, built from age's source; and the command line version. The website, [envsurance.com](https://envsurance.com), holds the help articles. Envsurance's Apple developer account is approved, and the workflow that signs, notarizes and publishes a release is in place. Next comes the first release, 0.9.0, a public beta.
 
 ## Pricing
 

@@ -1,10 +1,10 @@
 # .github/workflows/cli.yml (envsurance)
-# The gate of the command line version, on every pull request, and by hand: apps/cli/scripts/gate.sh, the same
-# gate as on a computer, with age on the PATH so the tests back up and restore for real.
+# The gate of the command line version on Linux, on every pull request, and by hand: apps/cli/scripts/gate.sh,
+# the same gate as on a computer, with age on the PATH so the tests back up and restore for real. The command line
+# version runs on Linux machines and servers, so it is tested there too. It takes about a minute.
 #
-# It runs on every pull request, whatever the pull request changes, because the ruleset on main requires its
-# check, "Command line gate", before a merge: a check that a path filter skipped would never report, and the
-# pull request would wait for it forever. It takes about a minute.
+# Its check, "Command line gate (Linux)", alerts and blocks nothing: the ruleset on main requires only
+# "typecheck, lint, test" (.github/workflows/macos.yml), which runs the same gate on macOS after the Mac gate.
 #
 # age comes from its 1.4.0 release for Linux, checked against the SHA-256 below before it runs. The job reads
 # the repo and needs no secret.
@@ -24,11 +24,12 @@ concurrency:
 
 jobs:
   gate:
-    name: Command line gate
+    name: Command line gate (Linux)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      # Actions are pinned to a commit; the comment names the release that commit is. Dependabot updates both.
+      # Actions are pinned to a commit; the comment names the release that commit is. The dependency wave raises
+      # both, from what kit/base/pins.mjs lists.
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
