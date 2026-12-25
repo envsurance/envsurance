@@ -26,6 +26,12 @@ final class AppModel {
     private let isReadOnly: Bool
     private let logger = Logger(subsystem: "com.envsurance.app", category: "app")
 
+    /// The restores that wait for the user to say whether they are right. It and the app's state hold each other for
+    /// as long as the app runs.
+    @ObservationIgnored private(set) lazy var checks = RestoreChecks(model: self)
+    /// What tells the user about new files, projects that wait and failures. It is held the same way.
+    @ObservationIgnored private(set) lazy var announcer = Announcer(model: self)
+
     private let watcher = FolderWatcher()
     /// The watched folders' scopes, open while the watcher watches them.
     @ObservationIgnored private var watchAccess: FolderAccess?
@@ -38,8 +44,6 @@ final class AppModel {
     @ObservationIgnored private var retryAt: Date?
     /// Set when a check is wanted as soon as the running one ends.
     @ObservationIgnored private var checkRequested = false
-    /// The reason of the last failure a notification was posted for, so the same failure is told once.
-    @ObservationIgnored private var toldFailure: String?
     @ObservationIgnored private var started = false
 
     /// How long a failed check waits before it is tried again.
@@ -81,6 +85,12 @@ final class AppModel {
         self.settingsProblem = problem
         self.store = store
         self.isReadOnly = readOnly
+    }
+
+    /// Whether a restore stashes the files it replaces: the user wants it to, and the app can remember to ask whether
+    /// the restore was right.
+    var stashesReplacedFiles: Bool {
+        settings.stashesReplacedFiles && !isReadOnly
     }
 
     /// Whether setup still has to run.
@@ -173,29 +183,6 @@ final class AppModel {
         }
     }
 
-    /// Turns the failure notification on or off. Turning it on asks macOS for permission first, and returns
-    /// false when it is not given.
-    func setNotifyOnFailure(_ on: Bool) async -> Bool {
-        if on {
-            guard await Notifier.requestPermission() else {
-                return false
-            }
-        }
-        update { $0.notifyOnFailure = on }
-        return true
-    }
-
-    /// Turns the notifications about new files and projects on or off, asking macOS for permission first.
-    func setNotifyAboutArrivals(_ on: Bool) async -> Bool {
-        if on {
-            guard await Notifier.requestPermission() else {
-                return false
-            }
-        }
-        update { $0.notifyAboutArrivals = on }
-        return true
-    }
-
     private func save() {
         guard let store else {
             return
@@ -286,7 +273,7 @@ final class AppModel {
         do {
             let outcome = try await runBackup(previousFingerprint: settings.lastBackup?.fingerprint, date: date)
             retryAt = nil
-            toldFailure = nil
+            announcer.backupWorked()
             switch outcome {
             case .saved(let record, _):
                 logger.notice("Saved a snapshot of \(record.files, privacy: .public) files")
@@ -300,11 +287,7 @@ final class AppModel {
             logger.error("A backup failed: \(String(describing: error), privacy: .private)")
             backup = .failed(reason)
             retryAt = Date().addingTimeInterval(AppModel.retryDelay)
-            let words = String(localized: reason)
-            if settings.notifyOnFailure, toldFailure != words {
-                toldFailure = words
-                await Notifier.postBackupFailed(reason)
-            }
+            announcer.tell(failure: reason)
         }
         now = Date()
         if checkRequested {
@@ -323,9 +306,7 @@ final class AppModel {
         let access = try FolderAccess.open(settings.folders + [destination.folder])
         defer { access.close() }
         keep(access.refreshed)
-        let roots = settings.folders.compactMap { folder in
-            access.url(for: folder.id).map { WatchedRoot(id: folder.id, url: $0) }
-        }
+        let roots = access.roots(of: settings.folders)
         guard let picked = access.url(for: destination.folder.id) else {
             throw AppProblem.folderGone(destination.folder.path)
         }
@@ -354,32 +335,22 @@ final class AppModel {
         case .unchanged(_, _, let unchanged):
             notes = unchanged
         }
-        await take(notes.arrivals)
+        take(notes.arrivals)
         return outcome
     }
 
-    /// Remembers what a check found and tells the user about what is new: the files backed up for the first
+    /// Remembers what a check found, and has the user told about what is new: the files backed up for the first
     /// time, and each project or folder that waits, once.
-    private func take(_ arrivals: Arrivals) async {
+    private func take(_ arrivals: Arrivals) {
         let waitingKeys = Set(arrivals.waiting.map(\.group.key))
-        let fresh = arrivals.waiting.filter { !settings.announcedGroups.contains($0.group.key) }
         update { settings in
             settings.knownFiles = arrivals.fileKeys
             settings.knownGroups = (settings.knownGroups ?? []).union(arrivals.groupKeys)
             settings.knownFolders = Set(settings.folders.map(\.id))
-            settings.announcedGroups = settings.announcedGroups.intersection(waitingKeys)
-                .union(fresh.map(\.group.key))
+            settings.announcedGroups.formIntersection(waitingKeys)
         }
         waiting = arrivals.waiting
-        guard settings.notifyAboutArrivals else {
-            return
-        }
-        if !arrivals.newFiles.isEmpty {
-            await Notifier.postNewFiles(arrivals.newFiles)
-        }
-        for group in fresh {
-            await Notifier.postWaiting(group)
-        }
+        announcer.tell(newFiles: arrivals.newFiles)
     }
 
     // MARK: New projects
@@ -421,23 +392,14 @@ final class AppModel {
     /// Leaves out a folder a restore just made inside a watched folder, so its copies are never backed up or
     /// announced as a new folder.
     func leaveOutRestoreFolder(_ folder: URL) {
-        let path = folder.standardizedFileURL.path(percentEncoded: false)
         do {
             let access = try FolderAccess.open(settings.folders)
             defer { access.close() }
-            for watched in settings.folders {
-                guard let root = access.url(for: watched.id) else {
+            for root in access.roots(of: settings.folders) {
+                guard let inside = root.components(of: folder) else {
                     continue
                 }
-                var rootPath = root.standardizedFileURL.path(percentEncoded: false)
-                if !rootPath.hasSuffix("/") {
-                    rootPath += "/"
-                }
-                guard path.hasPrefix(rootPath) else {
-                    continue
-                }
-                let inside = path.dropFirst(rootPath.count).split(separator: "/").map(String.init)
-                let item = LeftOut(folderID: watched.id, path: inside)
+                let item = LeftOut(folderID: root.id, path: inside)
                 update { settings in
                     if !settings.leftOut.contains(item) {
                         settings.leftOut.append(item)
@@ -594,7 +556,7 @@ final class AppModel {
     }
 
     /// Takes fresh bookmarks for folders that moved or whose bookmark went stale.
-    private func keep(_ refreshed: [PickedFolder]) {
+    func keep(_ refreshed: [PickedFolder]) {
         guard !refreshed.isEmpty else {
             return
         }
@@ -605,6 +567,13 @@ final class AppModel {
                 }
                 if settings.destination?.folder.id == folder.id {
                     settings.destination?.folder = folder
+                }
+                if settings.stashFolder?.id == folder.id {
+                    settings.stashFolder = folder
+                }
+                for index in settings.restoreChecks.indices
+                where settings.restoreChecks[index].folder?.picked.id == folder.id {
+                    settings.restoreChecks[index].folder?.picked = folder
                 }
             }
         }

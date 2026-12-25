@@ -5,14 +5,13 @@
 
 Envsurance keeps encrypted, dated backups of the .env files and keys on your Mac, so losing your Mac never means losing your local secrets.
 
-> Envsurance is being built in the open and has no release yet. This page describes the app the first release will be. Watch this repo to hear when it's out.
-
 ## What it does
 
 - Finds the .env files, keys and other local secrets in the folders you choose. Common kinds are ready to tick, and you can add your own patterns and leave out any project, folder or file.
 - Encrypts a snapshot of them with [age](https://age-encryption.org), using a post quantum key, and writes it to a folder you pick, such as iCloud Drive or Google Drive, so your sync app carries it off your Mac.
 - Takes a new snapshot when your files change, on a schedule, or at a set time, and keeps every earlier one. A new file in a project it already backs up goes into the next snapshot; a new project waits until you include it or leave it out.
-- Restores from any snapshot, in Backups: put files back where they were, after it saves the versions they replace so you can undo, or copy them into a new folder to compare. A new Mac can start from your backups during setup.
+- Restores from any snapshot, in Backups: put files back where they were, or copy them into a new folder to compare. Before it replaces anything it saves the current versions, encrypted, so you can undo, and stashes a plain copy of each, such as `.env.stashed`, so you can run your project first. Then it asks whether the restore was right: yes deletes the copies, no puts the old files back. A new Mac can start from your backups during setup.
+- Shows how each file changed. Open your backups with your key once, and turn through a file's versions like the pages of a book, before and after side by side, with the changed lines marked and every value hidden until you ask to see it. Any version can go back from there.
 - Opens your backups with a passkey too, if you add one: Touch ID or your Mac's password for a passkey in iCloud Keychain, or a security key from macOS 26.4. The passkey seals a copy of your key in your backup folder, and only that passkey opens it.
 - Comes as a command line script too, for Linux machines, servers and scheduled jobs, writing and reading the same snapshots.
 
@@ -21,6 +20,7 @@ Envsurance keeps encrypted, dated backups of the .env files and keys on your Mac
 - It never connects to the internet. The app has no network permission at all, and every build is checked for one. Links you click open in your browser. Passkeys don't change that: macOS itself checks the app's link to envsurance.com.
 - It has no account, no tracking and no analytics.
 - It never stores your key where it can be read. You keep it in your password manager. A passkey you add keeps a sealed copy that only that passkey opens.
+- It never leaves a plain copy behind without telling you. The copies a restore stashes wait for your answer, stay out of every backup and out of Git, and you can switch them off.
 - It never locks you in. Every snapshot opens with the open source age tool and tar, without Envsurance.
 
 ## Restore without the app
@@ -37,9 +37,9 @@ The last line clears the key from your clipboard. [shared/FORMAT.md](shared/FORM
 
 ## Install
 
-The first release, 0.9.0, comes out as a public beta once passkeys and the website are live. From then on there are two ways to install each version.
+The first release is 0.9.0, a public beta. If [Releases](https://github.com/envsurance/envsurance/releases) is still empty, it isn't out yet: watch this repo to hear when it is. There are two ways to install each version.
 
-The Mac app, for macOS 15 or later: download `Envsurance-0.9.0.dmg` from [Releases](https://github.com/envsurance/envsurance/releases), open it and drag Envsurance into Applications. Or use Homebrew:
+The Mac app, for macOS 15 or later: download the disk image, `Envsurance-0.9.0.dmg`, from the latest release, open it and drag Envsurance into Applications. Or use Homebrew:
 
 ```bash
 brew install envsurance/tap/envsurance
@@ -55,7 +55,7 @@ Every release lists the SHA-256 of its files in `SHA256SUMS`. The app is signed 
 
 ## Status
 
-Built so far: setup from start to finish, with your key, its one page policy and the first encrypted backup; backups that run by themselves in all three timing modes, catching up after sleep; new files and projects, with notifications; Backups and restores, in place or to a new folder, and from setup; passkeys, so a backup opens with Touch ID or a security key; the menu, Settings and the app's own icon, made in Icon Composer; the age tools the app carries, built from age's source; and the command line version. The website, [envsurance.com](https://envsurance.com), holds the help articles. Envsurance's Apple developer account is approved, and the workflow that signs, notarizes and publishes a release is in place. Next comes the first release, 0.9.0, a public beta.
+Envsurance is a public beta. Everything on this page is built: setup, with your key and its one page policy; backups that run by themselves in three timing modes and catch up after sleep; new files and projects, with notifications; restores in place or to a new folder, with a check afterwards; the history of each file; passkeys; and the command line version, with the same restore check and history. The help articles are at [envsurance.com/help](https://envsurance.com/help). Tell us what breaks or what is missing in [Issues](https://github.com/envsurance/envsurance/issues), or with the Feedback button on [envsurance.com](https://envsurance.com).
 
 ## Pricing
 
@@ -75,7 +75,7 @@ Payments go to Niche Nudge LLC, which makes Envsurance.
 
 - [`apps/macos`](apps/macos): the Mac app.
 - [`apps/cli`](apps/cli): the command line version, one Python script.
-- [`shared`](shared): what every version uses: the snapshot format, and the rules that decide which files are backed up, with the cases every version tests against.
+- [`shared`](shared): what every version uses: the snapshot format, the rules that decide which files are backed up, and how a file's history is shown, with the cases every version tests against.
 
 ## Build it yourself
 

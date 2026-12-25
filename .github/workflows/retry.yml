@@ -1,0 +1,64 @@
+# .github/workflows/retry.yml (envsurance)
+# Puts a run back in the line when GitHub had no Mac for it. Since November 2026 GitHub has had too few Macs: a job
+# that gets none within 15 minutes is stopped, and its run turns red without one step having run ("The job was not
+# acquired by Runner of type hosted even after multiple attempts"). GitHub doesn't try again by itself.
+#
+# This runs after every run of the workflows below that turned red, and looks at the jobs that did not pass. When none
+# of them ever got a machine, it starts them again, up to 20 tries in all, which is about 5 hours of waiting. When a
+# job of ours failed, it leaves the run red for someone to read.
+#
+# It checks nothing out, and takes nothing from the run but two numbers, its id and the count of its tries: a pull
+# request from a fork can cause it to run, and has no way to tell it anything else.
+name: Retry
+
+on:
+  workflow_run:
+    workflows: [macOS, CodeQL, Release]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: Retry when GitHub had no Mac
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      # To read a run's jobs and start them again, and nothing more
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ github.event.workflow_run.id }}
+      TRY: ${{ github.event.workflow_run.run_attempt }}
+      MOST: '20'
+    steps:
+      - name: Start the jobs that got no machine again
+        run: |
+          set -euo pipefail
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$RUN"
+          say() { echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+          # One line for each job that did not pass: whether it ever got a machine, and its name
+          gh api --paginate "$run/attempts/$TRY/jobs?per_page=100" --jq '
+            .jobs[]
+            | select(.conclusion != "success" and .conclusion != "skipped")
+            | [(if (.runner_id // 0) == 0 and (.steps | length) == 0 then "waited" else "ran" end), .name]
+            | @tsv' > "$RUNNER_TEMP/jobs"
+          if ! grep -q '^waited' "$RUNNER_TEMP/jobs"; then
+            say 'Every job got a machine, so this red is for someone to read. Nothing was started again.'
+            exit 0
+          fi
+          if grep -q '^ran' "$RUNNER_TEMP/jobs"; then
+            say 'A job that ran did not pass, so this red is for someone to read. Nothing was started again.'
+            exit 0
+          fi
+          if [ "$TRY" -ge "$MOST" ]; then
+            say "GitHub had no Mac in $TRY tries. On the run's page, Re-run jobs, Re-run failed jobs tries again."
+            exit 0
+          fi
+          gh api --method POST "$run/rerun-failed-jobs" --silent || gh api --method POST "$run/rerun" --silent
+          say "GitHub had no Mac for this run. It waits in line again, try $((TRY + 1)) of $MOST."

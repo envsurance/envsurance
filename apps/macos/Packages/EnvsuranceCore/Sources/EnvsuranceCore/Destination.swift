@@ -23,6 +23,11 @@ public struct Destination: Codable, Sendable, Hashable {
 
     /// The folder this Mac's snapshots go into, inside `picked`, the resolved location of `folder`.
     public func snapshotFolder(in picked: URL) -> URL {
+        Destination.snapshotFolder(in: picked, macFolderName: macFolderName)
+    }
+
+    /// The folder the snapshots of the Mac with this folder name go into, inside `picked`.
+    public static func snapshotFolder(in picked: URL, macFolderName: String) -> URL {
         picked
             .appending(path: Destination.appFolderName, directoryHint: .isDirectory)
             .appending(path: macFolderName, directoryHint: .isDirectory)

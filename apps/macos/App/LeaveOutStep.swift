@@ -40,7 +40,10 @@ struct LeaveOutStep: View {
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Always skipped: node_modules, .git, build output and templates like .env.example.")
+                    Text("""
+                        Always skipped: node_modules, .git, build output, templates like .env.example, and the copies \
+                        a restore stashes.
+                        """)
                     if !editor.selection.skips.isEmpty {
                         Text("Also skipped: \(editor.selection.skips.joined(separator: ", "))")
                     }

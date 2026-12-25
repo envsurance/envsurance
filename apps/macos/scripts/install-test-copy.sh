@@ -16,15 +16,20 @@
 #     the team, Manage Certificates, the plus button, Apple Development
 #   this Mac among the team's devices, by the provisioning UDID this script prints, and a macOS App
 #     Development profile for com.envsurance.app that lists it, downloaded into Downloads
-#   for passkeys before Apple's copy of envsurance.com's association file is current: sudo swcutil
-#     developer-mode -e 1, which lets the test copy read the file from the site itself
 # It keeps a copy of the profile in .build/signing, which Git ignores, and looks there first next time.
 #
+# macOS lets the copy use passkeys once it has read envsurance.com's association file, which it takes from
+# Apple's servers when the app is installed: that needs the Mac to be online, and nothing else.
+#
+# The copy is made and signed in a temporary folder, without the extended attributes of the app the gate built:
+# codesign refuses a bundle that carries Finder information or a resource fork, and a folder that iCloud syncs
+# puts them on every bundle in it (scripts/gate.conf, build_outside_sync).
+#
 # Exit codes: 0 installed, or left alone when asked to; 1 failed; 2 a test copy can't be made yet, and the
-# lines above say what it needs. Writes into .build/signing, and after asking replaces
-# /Applications/Envsurance.app, whose copy goes to the Trash. Quits Envsurance first. Signing asks the login
-# keychain for the identity, which macOS may confirm with a dialog. Prints no secret: the identity's SHA-1 and
-# the team are public.
+# lines above say what it needs. Writes the profile into .build/signing and the copy into a temporary folder
+# it removes, and after asking replaces /Applications/Envsurance.app, whose copy goes to the Trash. Quits
+# Envsurance first. Signing asks the login keychain for the identity, which macOS may confirm with a dialog.
+# Prints no secret: the identity's SHA-1 and the team are public.
 #
 # Written for the bash that ships with macOS (3.2).
 
@@ -32,6 +37,14 @@ set -u
 
 die() { printf 'install-test-copy: %s\n' "$*" >&2; exit 1; }
 say() { printf 'install-test-copy: %s\n' "$*"; }
+# codesign says errSecInternalComponent when it can't reach the identity's private key: the keychain's dialog
+# was dismissed or could not show
+signing_failed() {
+  printf 'install-test-copy: %s\n' "$*" >&2
+  printf 'install-test-copy: %s\n' 'If codesign said errSecInternalComponent, run this again in Terminal on the Mac itself, with the' \
+    'login keychain unlocked, and choose Always Allow when macOS asks to use the Apple Development key.' >&2
+  exit 1
+}
 
 TEAM=23AGGU6WG5
 BUNDLE=com.envsurance.app
@@ -139,20 +152,21 @@ fi
 # The copy, signed from the inside out, like a release, with the profile in it
 mkdir -p "$signing" || die "cannot make $signing"
 if [ "$profile" != "$signing/test.provisionprofile" ]; then
-  cp "$profile" "$signing/test.provisionprofile" || die "cannot keep the profile in $signing"
+  cp -X "$profile" "$signing/test.provisionprofile" || die "cannot keep the profile in $signing"
 fi
-copy="$signing/Envsurance.app"
-rm -rf "$copy"
-ditto "$built" "$copy" || die 'could not copy the app the gate built'
-cp "$signing/test.provisionprofile" "$copy/Contents/embedded.provisionprofile" ||
+# Earlier runs signed the copy in .build/signing, inside the repo
+rm -rf "$signing/Envsurance.app"
+copy="$WORK/Envsurance.app"
+ditto --norsrc --noextattr --noqtn --noacl "$built" "$copy" || die 'could not copy the app the gate built'
+cp -X "$signing/test.provisionprofile" "$copy/Contents/embedded.provisionprofile" ||
   die 'could not put the profile into the copy'
 for helper in "$copy"/Contents/Helpers/*; do
   [ -f "$helper" ] || continue
   codesign --force --sign "$identity" --options runtime --timestamp=none --identifier "$BUNDLE.${helper##*/}" \
-    --entitlements "$ROOT/Config/Helper.entitlements" "$helper" || die "could not sign ${helper##*/}"
+    --entitlements "$ROOT/Config/Helper.entitlements" "$helper" || signing_failed "could not sign ${helper##*/}"
 done
 codesign --force --sign "$identity" --options runtime --timestamp=none \
-  --entitlements "$ROOT/Config/Envsurance-Test.entitlements" "$copy" || die 'could not sign the copy'
+  --entitlements "$ROOT/Config/Envsurance-Test.entitlements" "$copy" || signing_failed 'could not sign the copy'
 codesign --verify --deep --strict "$copy" || die 'the signed copy does not verify'
 bash "$ROOT/scripts/check-entitlements.sh" "$copy" "$ROOT/Config/Envsurance-Test.entitlements" --no-network \
   --helpers "$ROOT/Config/Helper.entitlements" || die 'the signed copy does not carry what it should'
@@ -167,7 +181,7 @@ if [ "$mode" = ask ]; then
   read -r reply || reply=
   case "$reply" in
     y | Y | yes | Yes) ;;
-    *) say "left $TARGET as it was. The signed copy is in $copy."; exit 0 ;;
+    *) say "left $TARGET as it was, and kept no copy: run this again to install one."; exit 0 ;;
   esac
 fi
 

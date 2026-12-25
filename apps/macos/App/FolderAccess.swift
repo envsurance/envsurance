@@ -68,6 +68,13 @@ final class FolderAccess {
         urls[id]
     }
 
+    /// Where each of `folders` is now, with its id, for the ones that are open.
+    func roots(of folders: [PickedFolder]) -> [WatchedRoot] {
+        folders.compactMap { folder in
+            url(for: folder.id).map { WatchedRoot(id: folder.id, url: $0) }
+        }
+    }
+
     /// Closes every scope this opened.
     func close() {
         for url in scoped {

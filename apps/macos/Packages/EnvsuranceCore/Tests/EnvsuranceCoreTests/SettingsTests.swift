@@ -36,6 +36,17 @@ struct SettingsTests {
             projects: 7,
             fingerprint: String(repeating: "a", count: 64)
         )
+        let stashes = PickedFolder(path: "/Users/someone/Desktop/Old", bookmark: Data([5]))
+        settings.stashesReplacedFiles = false
+        settings.stashFolder = stashes
+        settings.restoreChecks = [
+            RestoreCheck(
+                restored: Date(timeIntervalSince1970: 1_800_000_100),
+                backup: Date(timeIntervalSince1970: 1_800_000_000),
+                folder: StashFolder(picked: stashes, name: "Envsurance stash 2027-01-15_08-01-40"),
+                copies: [StashedCopy(place: String(repeating: "b", count: 64), mode: 0o644)]
+            ),
+        ]
         try store.save(settings)
         #expect(try store.load() == settings)
         #expect(folder.name == "Developer")
@@ -106,8 +117,18 @@ struct SettingsTests {
         #expect(folder.path(percentEncoded: false).hasSuffix("/x/Envsurance/Studio/"))
     }
 
-    @Test("A version 1 file reads with everything added since at its start, and is saved as version 2")
-    func versionOne() throws {
+    /// What each version of the settings after the first one added.
+    static let added = [
+        2: [
+            "lastCheck", "history", "knownFiles", "knownGroups", "knownFolders", "announcedGroups",
+            "notifyAboutArrivals", "supportAskedAt", "supportNeverAsk",
+        ],
+        3: ["stashesReplacedFiles", "stashFolder", "restoreChecks"],
+    ]
+
+    @Test("An earlier file reads with everything added since at its start, and is saved as this version",
+          arguments: 1..<Settings.currentVersion)
+    func earlierVersion(_ version: Int) throws {
         let base = try TemporaryFolder()
         defer { base.remove() }
         let store = SettingsStore(file: base.url.appending(path: "Envsurance/settings.json"))
@@ -118,14 +139,12 @@ struct SettingsTests {
         let data = try Data(contentsOf: store.file)
         let parsed = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         var object = try #require(parsed)
-        let added = [
-            "lastCheck", "history", "knownFiles", "knownGroups", "knownFolders", "announcedGroups",
-            "notifyAboutArrivals", "supportAskedAt", "supportNeverAsk",
-        ]
-        for key in added {
-            object.removeValue(forKey: key)
+        for (addedIn, keys) in Self.added where addedIn > version {
+            for key in keys {
+                object.removeValue(forKey: key)
+            }
         }
-        object["version"] = 1
+        object["version"] = version
         try JSONSerialization.data(withJSONObject: object).write(to: store.file)
         let found = try store.load()
         let loaded = try #require(found)
@@ -135,9 +154,12 @@ struct SettingsTests {
         #expect(loaded.knownFolders == nil)
         #expect(loaded.notifyAboutArrivals)
         #expect(loaded.history.isEmpty)
+        #expect(loaded.stashesReplacedFiles)
+        #expect(loaded.stashFolder == nil)
+        #expect(loaded.restoreChecks.isEmpty)
         try store.save(loaded)
         let written = try JSONSerialization.jsonObject(with: Data(contentsOf: store.file)) as? [String: Any]
-        #expect((written?["version"] as? Int) == 2)
+        #expect((written?["version"] as? Int) == Settings.currentVersion)
     }
 
     @Test("History keeps the newest snapshots up to its limit")

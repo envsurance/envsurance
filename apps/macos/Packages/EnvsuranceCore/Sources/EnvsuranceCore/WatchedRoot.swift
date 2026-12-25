@@ -13,4 +13,15 @@ public struct WatchedRoot: Sendable, Hashable {
         self.id = id
         self.url = url
     }
+
+    /// The path of `place` inside this folder, one name per item: empty for the folder itself, nil for a place
+    /// outside it.
+    public func components(of place: URL) -> [String]? {
+        FolderPath.components(of: place, in: url)
+    }
+
+    /// Whether `place` is this folder or inside it.
+    func contains(_ place: URL) -> Bool {
+        components(of: place) != nil
+    }
 }

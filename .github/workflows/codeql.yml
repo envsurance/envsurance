@@ -10,7 +10,7 @@
 # trace there, and it does not read Swift 6.4, which Xcode 27 brings (GitHub's changelog of 2026-10-19). The app
 # builds with Xcode 26 as well. Move the job back once GitHub announces CodeQL for Xcode 27. Python and the
 # workflows are read without a build. Each job may write findings to code scanning and nothing else, and needs
-# no secret.
+# no secret. When GitHub has no Mac for the Swift job, .github/workflows/retry.yml puts it back in the line.
 name: CodeQL
 
 on:
