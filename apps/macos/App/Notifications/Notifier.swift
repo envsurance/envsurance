@@ -1,11 +1,11 @@
-// apps/macos/App/Notifier.swift (envsurance)
+// apps/macos/App/Notifications/Notifier.swift (envsurance)
 import EnvsuranceCore
 import Foundation
 import UserNotifications
 
 /// The notifications the app posts: a backup that failed, files backed up for the first time, and a new project
-/// or folder that waits, with buttons to include it or leave it out. macOS asks the user for permission the
-/// first time one of these is due, or when a switch for them is turned on, never before.
+/// or folder that waits, with buttons to include it or leave it out. `Announcer` decides when one is due, and asks
+/// for permission before it posts the first.
 enum Notifier {
     /// The kind of notification with Include and Leave Out buttons.
     nonisolated static let waitingCategory = "waiting-group"
@@ -39,8 +39,21 @@ enum Notifier {
         UNUserNotificationCenter.current().setNotificationCategories([category])
     }
 
-    /// Asks macOS for permission, and says whether it is given. macOS asks the user the first time only; after
-    /// that this returns the user's answer without asking again.
+    /// Whether macOS lets the app notify the user now. Asks the user nothing.
+    nonisolated static func access() async -> NotificationAccess {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        switch settings.authorizationStatus {
+        case .notDetermined:
+            return .notAsked
+        case .denied:
+            return .off
+        default:
+            return .on
+        }
+    }
+
+    /// Asks macOS for permission, and says whether it is given. macOS asks the user the first time only, and this
+    /// waits for the answer as long as the user takes; after that it returns the answer without asking again.
     static func requestPermission() async -> Bool {
         do {
             return try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
@@ -50,14 +63,12 @@ enum Notifier {
     }
 
     /// Posts that a backup failed, with the reason. Returns false when macOS did not take it.
-    @discardableResult
     static func postBackupFailed(_ reason: LocalizedStringResource) async -> Bool {
         await post(id: "backup-failed", title: String(localized: "Backup failed"), body: String(localized: reason))
     }
 
     /// Posts the files a backup saved for the first time, naming the first few by their path in the watched
-    /// folder.
-    @discardableResult
+    /// folder. Returns false when macOS did not take it.
     static func postNewFiles(_ files: [ArrivedFile]) async -> Bool {
         var names = files.prefix(namedFiles).map(\.path)
         let more = files.count - names.count
@@ -71,8 +82,8 @@ enum Notifier {
         )
     }
 
-    /// Posts a project or folder that waits for the user, with Include and Leave Out buttons.
-    @discardableResult
+    /// Posts a project or folder that waits for the user, with Include and Leave Out buttons. Returns false when
+    /// macOS did not take it.
     static func postWaiting(_ group: WaitingGroup) async -> Bool {
         let title: String
         if group.group.isProject {
@@ -108,8 +119,8 @@ enum Notifier {
         String(text.characters)
     }
 
-    /// Posts a notification, asking for permission first. A later notification with the same id replaces this one.
-    /// The content is made here, right before macOS takes it, so nothing else holds it while it is handed over.
+    /// Posts a notification. A later one with the same id replaces it. The content is made here, right before macOS
+    /// takes it, so nothing else holds it while it is handed over.
     private static func post(
         id: String,
         title: String,
@@ -117,9 +128,6 @@ enum Notifier {
         category: String? = nil,
         group key: String? = nil
     ) async -> Bool {
-        guard await requestPermission() else {
-            return false
-        }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body

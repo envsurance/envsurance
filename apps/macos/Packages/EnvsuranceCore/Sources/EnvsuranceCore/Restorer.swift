@@ -25,11 +25,11 @@ public enum Restorer {
         return folder
     }
 
-    /// A new folder, `Envsurance restore` and the date, readable by this user only. A second restore in the same
-    /// second gets a number after the name.
-    static func newFolder(in parent: URL, date: Date) throws -> URL {
+    /// A new folder, named with `start` and the date and readable by this user only. A second one in the same second
+    /// gets a number after the name.
+    static func newFolder(in parent: URL, named start: String = "Envsurance restore", date: Date) throws -> URL {
         let manager = FileManager.default
-        let base = "Envsurance restore " + SnapshotName.stamp(for: date, timeZone: .current)
+        let base = start + " " + SnapshotName.stamp(for: date, timeZone: .current)
         for number in 1...100 {
             let name = number == 1 ? base : "\(base) \(number)"
             let folder = parent.appending(path: name, directoryHint: .isDirectory)

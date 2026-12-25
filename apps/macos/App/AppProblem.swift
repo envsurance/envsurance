@@ -12,4 +12,6 @@ nonisolated enum AppProblem: Error {
     case folderNotKept(String)
     /// The policy PDF could not be written.
     case policyNotSaved
+    /// No copy a restore stashed is where it was.
+    case copiesGone
 }

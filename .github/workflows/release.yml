@@ -32,6 +32,9 @@
 # The profile is committed: it is not a secret, since every copy of the app carries it. Before notarizing, the
 # signed app is started once, because macOS kills an app at launch when its profile doesn't authorize what it
 # claims.
+#
+# When GitHub has no Mac for it within 15 minutes, .github/workflows/retry.yml puts the run back in the line, with
+# the same choice of make_draft.
 name: Release
 run-name: ${{ inputs.make_draft && 'Draft release' || 'Test release' }} from ${{ github.ref_name }}
 

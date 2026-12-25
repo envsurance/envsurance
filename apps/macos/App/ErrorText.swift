@@ -49,6 +49,11 @@ enum ErrorText {
             return "macOS didn't let Envsurance keep access to \(Home.display(path)). Try adding it again."
         case .policyNotSaved:
             return "The policy PDF couldn't be saved."
+        case .copiesGone:
+            return """
+                The stashed copies aren't there any more. To get the old files back, restore the backup marked \
+                Before a restore.
+                """
         }
     }
 
@@ -74,6 +79,11 @@ enum ErrorText {
             return "The backup wasn't kept, because its encryption wasn't post quantum."
         case .notSaved(let reason):
             return "The backup couldn't be saved: \(reason)"
+        case .notSavedFirst(let path):
+            return """
+                Envsurance couldn't save the current version of \(Home.display(path)) first, so nothing was replaced. \
+                Leave that file out, or restore to a new folder.
+                """
         }
     }
 
@@ -152,6 +162,13 @@ enum ErrorText {
                 """
         case .noNewFolder(let path):
             return "Envsurance couldn't make a new folder in \(Home.display(path)). Choose another place."
+        case .notStashed(let path):
+            return """
+                Envsurance couldn't stash \(Home.display(path)), so nothing was restored. Stash the files somewhere \
+                else, or switch stashing off.
+                """
+        case .notRemoved(let path):
+            return "Envsurance couldn't delete \(Home.display(path)). Delete it in Finder."
         }
     }
 }

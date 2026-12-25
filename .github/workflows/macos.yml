@@ -17,6 +17,9 @@
 # request's cache is its own, so nothing a pull request builds reaches a run on main; a pull request starts from
 # main's cache, which the CodeQL run on main saves. Every run checks the cached builds of age against the committed
 # apps/macos/scripts/age-build.sha256 and signs the helpers afresh. The release workflow never restores this cache.
+#
+# A run that got no Mac from GitHub within 15 minutes turns red without having started, and
+# .github/workflows/retry.yml puts it back in the line.
 name: macOS
 
 on:

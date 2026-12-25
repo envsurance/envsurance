@@ -9,34 +9,13 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tarfile
-import tempfile
-import time
 import unicodedata
 import unittest
-from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-CLI = HERE.parent / "envsurance.py"
-VECTORS = HERE.parent.parent.parent / "shared" / "file-rules" / "vectors.json"
-sys.path.insert(0, str(HERE.parent))
+from support import SHARED, Folder, RealAge, envsurance
 
-import envsurance  # noqa: E402
-
-
-class Folder:
-    """A folder of its own under the temporary directory, removed after the test."""
-
-    def __init__(self, test):
-        self.path = Path(tempfile.mkdtemp(prefix="envsurance-test-"))
-        test.addCleanup(shutil.rmtree, self.path, True)
-
-    def write(self, files):
-        for name, contents in files.items():
-            target = self.path / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(contents if isinstance(contents, bytes) else contents.encode())
+VECTORS = SHARED / "file-rules" / "vectors.json"
 
 
 class SharedCases(unittest.TestCase):
@@ -259,59 +238,8 @@ class Keys(unittest.TestCase):
         self.assertIsNone(envsurance.stanza_types(b"age-encryption.org/v1\n-> mlkem768x25519 a\n"))
 
 
-def find_age():
-    """age and age-keygen when age 1.3 or later is on the PATH, or why not."""
-    age = shutil.which("age")
-    keygen = shutil.which("age-keygen")
-    if not age or not keygen:
-        return None, "age is not on the PATH"
-    try:
-        envsurance.Age(age)
-    except envsurance.Failure as failure:
-        return None, str(failure)
-    return (age, keygen), ""
-
-
-class EndToEnd(unittest.TestCase):
+class EndToEnd(RealAge):
     """Backups and restores through the command, with the real age."""
-
-    def setUp(self):
-        tools, why = find_age()
-        if tools is None:
-            if os.environ.get("ENVSURANCE_REQUIRE_AGE") == "1":
-                self.fail("these tests need age 1.3 or later: " + why)
-            self.skipTest(why)
-        self.age, self.keygen = tools
-        made = subprocess.run([self.keygen], capture_output=True, text=True, check=True).stdout
-        self.identity = envsurance.identity_from(made)
-        self.recipient = next(line.split(": ", 1)[1] for line in made.splitlines()
-                              if line.startswith("# public key: "))
-        self.base = Folder(self)
-        self.home = self.base.path / "home"
-        self.drive = self.base.path / "Drive"
-        self.state = self.base.path / "state.json"
-        self.base.write({
-            "home/Developer/app/.env": "A=1\n",
-            "home/Developer/app/.env.example": "A=\n",
-            "home/Developer/app/node_modules/pkg/.env": "N=1\n",
-            "home/Developer/api/keys/server.pem": "PEM\n",
-            "home/Developer/api/huge.env": b"x" * (envsurance.MAX_FILE_BYTES + 1),
-            "home/Developer/api/src/main.py": "print()\n",
-        })
-        os.chmod(self.home / "Developer/app/.env", 0o600)
-
-    def run_cli(self, *args, key=None):
-        command = [sys.executable, str(CLI)] + list(args)
-        return subprocess.run(command, input=key, capture_output=True, text=True,
-                              env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
-
-    def backup(self, *extra):
-        return self.run_cli("backup", "--folder", str(self.home / "Developer"), "--to", str(self.drive),
-                            "--recipient", self.recipient, "--computer", "Test Mac", "--home", str(self.home),
-                            "--state", str(self.state), *extra)
-
-    def snapshots(self):
-        return sorted((self.drive / "Envsurance" / "Test Mac").glob("env-*.tar.gz.age"))
 
     def test_backup_list_and_restore(self):
         first = self.backup()
@@ -353,7 +281,7 @@ class EndToEnd(unittest.TestCase):
         refused = self.run_cli("restore", str(snapshot), "--in-place", "--home", str(self.home), key=self.identity)
         self.assertEqual(refused.returncode, 1)
         self.assertIn("--yes", refused.stderr)
-        time.sleep(1.1)
+        self.next_second()
         done = self.run_cli("restore", str(snapshot), "--in-place", "--yes", "--home", str(self.home),
                             key=self.identity)
         self.assertEqual(done.returncode, 0, done.stderr)

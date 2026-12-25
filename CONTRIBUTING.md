@@ -7,7 +7,7 @@ Thanks for helping. Envsurance is small on purpose, so please open an issue to t
 
 - `apps/macos`: the Mac app. `App` is the app itself, kept thin, with its icon in `AppIcon.icon`, an Icon Composer file. `Packages/EnvsuranceCore` holds the logic with its tests. `Config` holds the entitlements of the app and of the tools it carries: one file for the builds anyone makes, and one each for a release and for a maintainer's test copy, which add the link to envsurance.com that passkeys need. `scripts` holds the gate and what it runs.
 - `apps/cli`: the command line version, `envsurance.py`, with its tests and its gate in `scripts/gate.sh`.
-- `shared`: what every version uses. `FORMAT.md` is the snapshot format, and `file-rules` holds the reference implementation of the file rules with the test cases every version runs.
+- `shared`: what every version uses. `FORMAT.md` is the snapshot format. `file-rules` holds the reference implementation of the file rules and `history` the one of stashed copies and a file's history, each with the test cases every version runs.
 
 ## Build and test
 
@@ -17,13 +17,13 @@ You need a Mac with macOS 15 or later, Xcode (from the App Store, opened once), 
 bash apps/macos/scripts/gate.sh
 ```
 
-The gate checks that the shared test vectors are current, builds age and age-keygen from age's source and checks them against `apps/macos/scripts/age-build.sha256`, runs the tests of `EnvsuranceCore`, generates the Xcode project from `project.yml`, builds the app for Apple silicon and Intel with warnings as errors, and checks the permissions of the built app and of the tools it carries. It writes a log of the run, with how long each step took, to `apps/macos/.build/gate/last-run.log`. CI runs the same gate on every pull request, then checks the built app's icon and runs the command line version's gate, all in one check, "typecheck, lint, test". A pull request can merge once that check is green, and it is merged as one squashed commit.
+The gate checks that the shared test vectors are current, builds age and age-keygen from age's source and checks them against `apps/macos/scripts/age-build.sha256`, runs the tests of `EnvsuranceCore`, generates the Xcode project from `project.yml`, builds the app for Apple silicon and Intel with warnings as errors, and checks the permissions of the built app and of the tools it carries. It writes a log of the run, with how long each step took, to `apps/macos/.build/gate/last-run.log`. CI runs the same gate on every pull request, then checks the built app's icon and runs the command line version's gate, all in one check, "typecheck, lint, test". A pull request can merge once that check is green, and it is merged as one squashed commit. When GitHub has no Mac for a run within 15 minutes it stops the run, and `.github/workflows/retry.yml` puts it back in the line, so give a red run without a single step a while.
 
 Passkeys need a copy of the app signed with the team's identity and a provisioning profile, which a build of your own can't carry: in it, the Passkeys section says so and everything else works. Maintainers test passkeys with `apps/macos/scripts/install-test-copy.sh`.
 
 The command line version's gate is `bash apps/cli/scripts/gate.sh`. It needs Python 3.9 or later, and age 1.3 or later on your `PATH` for the tests that back up and restore for real; without age they are skipped, and CI runs them.
 
-The first run of the Mac app's gate downloads Go and age's source and runs age's own tests, which takes a few minutes. Later runs reuse what it built. If you change the pins in `scripts/build-age.sh`, delete `scripts/age-build.sha256`: the next run records the new build, and you commit it with your change.
+The first run of the Mac app's gate downloads Go and age's source and runs age's own tests, which takes a few minutes. Later runs reuse what it built. Xcode builds into your Caches folder, which `apps/macos/.build/gate/xcode` links to, so the gate also works in a repo that sits in a folder iCloud syncs, such as Documents. If you change the pins in `scripts/build-age.sh`, delete `scripts/age-build.sha256`: the next run records the new build, and you commit it with your change.
 
 To work in Xcode, run the gate once, which builds the age tools and generates `apps/macos/Envsurance.xcodeproj`, then open it. After a change to `project.yml`, run the gate again or `.build/tools/xcodegen/bin/xcodegen generate` from `apps/macos`. The project is generated, so settings change in `project.yml`.
 
@@ -33,7 +33,7 @@ To work in Xcode, run the gate once, which builds the age tools and generates `a
 - Post quantum encryption only.
 - Logic lives in `Packages/EnvsuranceCore`, with tests. A fix comes with a test that fails without it.
 - No new dependency without a reason, and none that sends data anywhere.
-- The file rules match the reference in `shared/file-rules/make-vectors.py`, in the Mac app and in the command line version. When they change, change all three, then run `python3 shared/file-rules/make-vectors.py`.
+- The file rules match the reference in `shared/file-rules/make-vectors.py`, and stashed copies and histories the one in `shared/history/make-vectors.py`, in the Mac app and in the command line version. When one changes, change all three, then run its `make-vectors.py`.
 
 ## License of contributions
 

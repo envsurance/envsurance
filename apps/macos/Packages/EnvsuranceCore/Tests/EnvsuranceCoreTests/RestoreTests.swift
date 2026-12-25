@@ -247,6 +247,40 @@ struct RestoreTests {
         #expect(nothing == nil)
     }
 
+    @Test("A restore saves first even a file too large for a backup, and stops at one it can't save")
+    func undoSnapshotOfEverything() async throws {
+        try #require(TestPaths.ageIsBuilt, TestPaths.ageMissing)
+        let base = try TemporaryFolder()
+        defer { base.remove() }
+        let large = String(repeating: "x", count: Presets.maxFileBytes + 1)
+        // A folder where a file should be: there, and not readable as a file.
+        try base.write(["home/app/.env": large, "home/app/.env.local/file": "A=1\n"])
+        let home = base.url.appending(path: "home", directoryHint: .isDirectory)
+        let snapshots = base.url.appending(path: "Drive", directoryHint: .isDirectory)
+        let key = try await tool.generateKey()
+        let runner = BackupRunner(age: tool)
+        let record = try await runner.saveExact(
+            [home.appending(path: "app/.env")],
+            home: home,
+            snapshotFolder: snapshots,
+            recipient: key.recipient,
+            date: date
+        )
+        #expect(record?.files == 1)
+        let folder = home.appending(path: "app/.env.local", directoryHint: .notDirectory)
+        await #expect(throws: BackupError.notSavedFirst(folder.path(percentEncoded: false))) {
+            try await runner.saveExact(
+                [home.appending(path: "app/.env"), folder],
+                home: home,
+                snapshotFolder: snapshots,
+                recipient: key.recipient,
+                date: date.addingTimeInterval(1)
+            )
+        }
+        let kept = try FileManager.default.contentsOfDirectory(atPath: snapshots.path(percentEncoded: false))
+        #expect(kept.count == 1)
+    }
+
     @Test("Snapshots list newest first across Macs, and only names that are a snapshot's count")
     func listing() throws {
         let madrid = try #require(TimeZone(identifier: "Europe/Madrid"))

@@ -1,7 +1,7 @@
 <!-- shared/FORMAT.md (envsurance) -->
 # Snapshot format
 
-Envsurance writes snapshots that open with standard tools, so your backups never depend on the app. This is the format the first release will write, on every platform. Until that release it may still change.
+Envsurance writes snapshots that open with standard tools, so your backups never depend on the app. This is the format from release 0.9.0 on, on every platform.
 
 ## Where snapshots go
 
@@ -36,6 +36,8 @@ The second line starts with `-> mlkem768x25519`.
 ## Contents
 
 Inside the encryption is a tar archive in the POSIX format, compressed with gzip. Each entry is a regular file, named by its path relative to your home folder, such as `Developer/app/.env`. A file outside your home folder is named `_outside_home/` followed by its full path without the leading slash. A name that does not fit a classic tar header, because it is long or not plain ASCII, is carried in a pax header, which every current tar reads. Each entry keeps the file's permissions and its modification time.
+
+A plain copy that a restore stashed, named like `.env.stashed` or `.env.stashed-2`, never goes into a snapshot, and neither does a template such as `.env.example`.
 
 The archive is built in memory and goes to age through a pipe, so no unencrypted copy of a snapshot is ever written to disk.
 
@@ -79,7 +81,7 @@ The file is named `passkey-` followed by the first 16 hex digits of the SHA-256 
 
 - `format` is always `envsurance-key-slot`, and `version` is 1. A later version of Envsurance may write a higher one, which this version leaves alone.
 - `relying_party` is `envsurance.com`, the domain every Envsurance passkey belongs to.
-- `credential_id` is the passkey's credential id, in base64, which a sign-in asks for.
+- `credential_id` is the passkey's credential id, in base64, which signing in asks for.
 - `authenticator` is `passkey` for a passkey kept by iCloud Keychain or another passkey app, which syncs it, or `security-key` for a hardware security key, which keeps its secret.
 - `name` is the name the passkey was made with, which your passkey app shows: `Envsurance key` and the start of the SHA-256 of the public key, so the passkeys of two keys are told apart.
 - `added` is when the slot was made.
@@ -89,7 +91,7 @@ The file is named `passkey-` followed by the first 16 hex digits of the SHA-256 
 
 The key is sealed with AES-256-GCM:
 
-1. A sign-in with the passkey for the relying party `envsurance.com` asks the WebAuthn PRF extension for `salt`, and the passkey gives a 32 byte secret.
+1. Signing in with the passkey for the relying party `envsurance.com` asks the WebAuthn PRF extension for `salt`, and the passkey gives a 32 byte secret.
 2. The sealing key is HKDF with SHA-256 over that secret, with `salt` as HKDF's salt, and as its info the bytes of `envsurance key slot v1` followed by the credential id's bytes. It is 32 bytes long.
 3. The additional data is these seven values, one to a line, joined by a newline (byte 10) with none at the end: `envsurance-key-slot`, the version, `envsurance.com`, the credential id in base64, the authenticator, the salt in base64, the recipient. A slot whose values were changed does not open.
 4. `sealed` is AES-256-GCM over your key, the UTF-8 text `AGE-SECRET-KEY-PQ-1…`, with that key, `nonce` and that additional data.

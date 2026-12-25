@@ -6,9 +6,10 @@ struct BackupsWindowContent: View {
     let model: AppModel
     let windows: WindowRouter
     let restore: RestoreModel
+    let history: HistoryModel
 
     var body: some View {
-        BackupsView(restore: restore)
+        BackupsView(restore: restore, history: history)
             .frame(minWidth: 880, minHeight: 560)
             .environment(model)
             .environment(windows)

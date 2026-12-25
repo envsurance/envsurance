@@ -19,9 +19,14 @@ struct MenuContent: View {
             }
         } else {
             status
-            if !model.waiting.isEmpty {
+            if !model.waiting.isEmpty || !model.checks.open.isEmpty {
                 Divider()
                 Text("Waiting for you")
+                if let places = model.restorePlaces {
+                    ForEach(model.checks.open) { check in
+                        restoreCheck(check, places: places)
+                    }
+                }
                 ForEach(model.waiting) { waiting in
                     Menu {
                         Button("Include in Backups") {
@@ -93,6 +98,38 @@ struct MenuContent: View {
         }
         if model.isChangeWaiting, !model.backup.isRunning {
             Text("Saw a change, backing up in about a minute")
+        }
+    }
+
+    /// A restore the user has not checked yet, with the answers. What goes wrong with one shows in Backups.
+    private func restoreCheck(_ check: RestoreCheck, places: RestoreModel.Places) -> some View {
+        Menu("Is the restore of \(check.restored, format: Self.dateStyle) right?") {
+            Button("Yes, Delete the Stashed Copies") {
+                answer(check) {
+                    await model.checks.keepRestored(check, places: places)
+                }
+            }
+            Button("No, Put the Old Files Back") {
+                answer(check) {
+                    await model.checks.putOldBack(check, places: places)
+                }
+            }
+            Divider()
+            Button("Show in Finder") {
+                answer(check) {
+                    await model.checks.show(check, places: places)
+                }
+            }
+        }
+    }
+
+    /// Runs `work` for `check`, and opens Backups when it went wrong, where the reason shows.
+    private func answer(_ check: RestoreCheck, with work: @escaping () async -> Void) {
+        Task {
+            await work()
+            if model.checks.problems[check.id] != nil {
+                windows.showBackups()
+            }
         }
     }
 
