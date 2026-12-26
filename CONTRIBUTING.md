@@ -30,7 +30,7 @@ Passkeys need a copy of the app signed with the team's identity and a provisioni
 
 The command line version's gate is `bash apps/cli/scripts/gate.sh`. It needs Python 3.9 or later, and age 1.3 or later on your `PATH` for the tests that back up and restore for real; without age they are skipped, and CI runs them.
 
-The first run of the Mac app's gate downloads Go and age's source and runs age's own tests, which takes a few minutes. Later runs reuse what it built. Xcode builds into your Caches folder, which `apps/macos/.build/gate/xcode` links to, so the gate also works in a repo that sits in a folder iCloud syncs, such as Documents. If you change the pins in `scripts/build-age.sh`, delete `scripts/age-build.sha256`: the next run records the new build, and you commit it with your change.
+The first run of the Mac app's gate downloads Go and age's source and builds age, which takes a minute or two. Later runs reuse what it built. Xcode builds into your Caches folder, which `apps/macos/.build/gate/xcode` links to, so the gate also works in a repo that sits in a folder iCloud syncs, such as Documents. If you change the pins in `scripts/build-age.sh`, delete `scripts/age-build.sha256`: the next run puts age through its own tests, which takes a few minutes, then records the new build, and you commit that file with your change.
 
 To work in Xcode, run the gate once, which builds the age tools and generates `apps/macos/Envsurance.xcodeproj`, then open it. After a change to `project.yml`, run the gate again or `.build/tools/xcodegen/bin/xcodegen generate` from `apps/macos`. The project is generated, so settings change in `project.yml`.
 

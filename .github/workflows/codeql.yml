@@ -10,6 +10,10 @@
 # Xcode 27 brings (GitHub's changelog of 2026-10-19). Python and the workflows are read without a build. Each job may
 # write findings to code scanning and nothing else, and needs no secret. When GitHub has no Mac for the Swift job,
 # .github/workflows/retry.yml puts it back in the line.
+#
+# The Intel runner is for as long as it lasts: the same changelog deprecates CodeQL on Intel Macs from mid December
+# 2026, with no date for its end. CodeQL 2.27.7, which the action pinned below brings, still scans there. The
+# dependency wave that raises the action looks whether the Swift job still does, and otherwise moves it to macos-26.
 name: CodeQL
 
 on:
