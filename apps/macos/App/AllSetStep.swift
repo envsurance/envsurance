@@ -64,7 +64,8 @@ struct AllSetStep: View {
                     .disabled(!setup.firstBackupSaved)
             }
         }
-        .padding(48)
+        .padding(.horizontal, 48)
+        .padding(.vertical, 36)
         .task {
             await setup.runFirstBackup(model: model)
         }

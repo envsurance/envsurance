@@ -22,4 +22,6 @@ public enum BackupError: Error, Sendable, Hashable {
     case notPostQuantum
     /// The snapshot could not be written. Holds what the system said.
     case notSaved(String)
+    /// The current version of a file a restore would replace could not be saved. Holds its path.
+    case notSavedFirst(String)
 }

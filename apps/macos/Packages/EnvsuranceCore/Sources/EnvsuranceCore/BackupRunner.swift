@@ -77,8 +77,9 @@ public struct BackupRunner: Sendable {
     }
 
     /// Saves a snapshot of exactly `files` as they are now, such as the files a restore is about to replace,
-    /// so the restore can be undone from it. A file that is gone or cannot be read is passed over. Returns nil
-    /// when no file is left to save.
+    /// so the restore can be undone from it. A file that is gone is passed over; one that is there and can't be saved
+    /// is thrown as `notSavedFirst`, as nothing may replace it. The size a backup leaves files out at does not count
+    /// here, only what a snapshot may hold in all. Returns nil when no file is left to save.
     public func saveExact(
         _ files: [URL],
         home: URL,
@@ -89,16 +90,17 @@ public struct BackupRunner: Sendable {
         let manager = FileManager.default
         var entries: [TarEntry] = []
         var names = Set<String>()
+        var room = Gunzip.defaultLimit
         for url in files {
             let path = url.path(percentEncoded: false)
             let name = EntryName.make(for: url, home: home)
-            guard
-                let contents = manager.contents(atPath: path),
-                contents.count <= Presets.maxFileBytes,
-                names.insert(name).inserted
-            else {
+            guard manager.fileExists(atPath: path), names.insert(name).inserted else {
                 continue
             }
+            guard let contents = manager.contents(atPath: path), contents.count <= room else {
+                throw BackupError.notSavedFirst(path)
+            }
+            room -= contents.count
             // Permissions and the time that cannot be read fall back to private and now; the contents are what
             // an undo needs.
             let attributes = (try? manager.attributesOfItem(atPath: path)) ?? [:]

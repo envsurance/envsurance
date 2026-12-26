@@ -32,6 +32,11 @@
 # The profile is committed: it is not a secret, since every copy of the app carries it. Before notarizing, the
 # signed app is started once, because macOS kills an app at launch when its profile doesn't authorize what it
 # claims.
+#
+# mac: the runner that builds it. macos-26-intel, the default, is an Intel Mac with macOS 26 and Xcode 26. xcode-27 is
+# one with Apple silicon, macOS 27 and Xcode 27, and GitHub has had too few of those since November 2026. The app is
+# built for both kinds of Mac on either. When GitHub has no Mac for a run within 15 minutes,
+# .github/workflows/retry.yml puts it back in the line, with the same choices.
 name: Release
 run-name: ${{ inputs.make_draft && 'Draft release' || 'Test release' }} from ${{ github.ref_name }}
 
@@ -42,6 +47,13 @@ on:
         description: Make a draft release from this build
         type: boolean
         default: false
+      mac:
+        description: The Mac that builds it
+        type: choice
+        options:
+          - macos-26-intel
+          - xcode-27
+        default: macos-26-intel
 
 permissions:
   contents: read
@@ -59,7 +71,7 @@ jobs:
   release:
     name: Release
     if: github.ref == 'refs/heads/main'
-    runs-on: xcode-27
+    runs-on: ${{ inputs.mac }}
     environment: release
     timeout-minutes: 120
     permissions:
@@ -72,7 +84,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Xcode and Swift on this runner
+      - name: The newest Xcode 26 of this runner
+        if: inputs.mac == 'macos-26-intel'
+        run: bash .github/scripts/select-xcode.sh
+
+      - name: Xcode 27 of this runner
+        if: inputs.mac == 'xcode-27'
         run: |
           sw_vers
           xcodebuild -version

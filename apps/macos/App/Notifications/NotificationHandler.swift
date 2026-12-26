@@ -1,4 +1,4 @@
-// apps/macos/App/NotificationHandler.swift (envsurance)
+// apps/macos/App/Notifications/NotificationHandler.swift (envsurance)
 import AppKit
 import UserNotifications
 

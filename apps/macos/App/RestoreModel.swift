@@ -21,6 +21,14 @@ final class RestoreModel {
         var folders: [PickedFolder]
         /// The public half of the key, for that snapshot. Taken from the key that opens a backup when unknown.
         var recipient: String?
+
+        /// This Mac's folder of snapshots, once `access` has opened the backup folder.
+        func snapshotFolder(_ access: FolderAccess) throws -> URL {
+            guard let picked = access.url(for: backupFolder.id) else {
+                throw AppProblem.folderGone(backupFolder.path)
+            }
+            return Destination.snapshotFolder(in: picked, macFolderName: macFolderName)
+        }
     }
 
     /// Where the restore is.
@@ -41,8 +49,9 @@ final class RestoreModel {
     /// What a restore did.
     enum Outcome: Equatable {
         /// Files went back in place. `savedFirst` says whether the files they replaced were saved first, which is
-        /// false when every file was missing.
-        case putBack(files: Int, savedFirst: Bool)
+        /// false when every file was missing, and `check` names the question whether the restore is right, when
+        /// those files were stashed too.
+        case putBack(files: Int, savedFirst: Bool, check: RestoreCheck.ID?)
         /// Files were copied into a new folder.
         case copied(files: Int, folder: URL)
     }
@@ -56,14 +65,13 @@ final class RestoreModel {
 
     private(set) var places: Places?
     private(set) var snapshots: [SnapshotFile] = []
-    /// The passkeys' slots in the backup folder, of every key: a slot of an older key opens the backups that key made.
-    private(set) var slots: [KeySlot] = []
     private(set) var listProblem: LocalizedStringResource?
     /// The chosen backup.
     var selectedID: SnapshotFile.ID?
-    /// The key as the user typed or pasted it. Emptied as soon as the backup opens or the choice changes.
-    var key = ""
+    /// Where the user hands over the key. It is let go of as soon as the backup opens or the choice changes.
+    let prompt = KeyPrompt()
     private(set) var stage: Stage = .choose
+    /// Why a restore failed, once a backup is open.
     private(set) var problem: LocalizedStringResource?
     private(set) var opened: Opened?
     /// The files the user ticked, by name in the snapshot.
@@ -90,6 +98,13 @@ final class RestoreModel {
         snapshots.first { $0.id == selectedID }
     }
 
+    /// `places` with the public half of the key that opened a backup, where setup's restore knew none before.
+    var placesWithKey: Places? {
+        var known = places
+        known?.recipient = places?.recipient ?? keyRecipient
+        return known
+    }
+
     // MARK: Choosing
 
     /// Reads the list of backups in `places`, and chooses the backup `id` when one is given.
@@ -106,15 +121,22 @@ final class RestoreModel {
                 throw AppProblem.folderGone(places.backupFolder.path)
             }
             snapshots = try SnapshotFile.list(in: picked)
-            slots = KeySlotStore.list(in: picked).slots
+            prompt.slots = KeySlotStore.list(in: picked).slots
         } catch {
             snapshots = []
-            slots = []
+            prompt.slots = []
             listProblem = ErrorText.of(error)
         }
         if let id, id != selectedID, snapshots.contains(where: { $0.id == id }) {
             selectedID = id
             choiceChanged()
+        }
+    }
+
+    /// Reads the list again, with everything else as it is: a restore or its answer may have added a backup.
+    func reload() {
+        if let places {
+            load(places: places, selecting: selectedID)
         }
     }
 
@@ -139,7 +161,7 @@ final class RestoreModel {
     }
 
     private func forget() {
-        key = ""
+        prompt.clear()
         opened = nil
         ticked = []
         problem = nil
@@ -148,49 +170,25 @@ final class RestoreModel {
 
     // MARK: Opening
 
-    /// Puts what the clipboard holds into the key field.
-    func pasteKey() {
-        key = Clipboard.text ?? ""
-    }
-
-    /// Whether the chosen backup can be opened with a passkey: this copy of the app can use passkeys, and the backup
-    /// folder holds a slot.
-    var offersPasskeys: Bool {
-        PasskeySupport.isAvailable && !slots.isEmpty
-    }
-
     /// Opens the chosen backup with the key the user typed or pasted, and compares each file with this Mac.
     func open() async {
         guard selected != nil, stage == .locked else {
             return
         }
-        guard let identity = AgeFormat.identity(from: key) else {
-            problem = ErrorText.of(AgeFormat.holdsClassicIdentity(key) ? AgeError.classicKey : AgeError.invalidKey)
+        guard let identity = prompt.typedIdentity() else {
             return
         }
-        problem = nil
         stage = .opening
         await open(identity: identity)
     }
 
-    /// Opens the chosen backup with a passkey: macOS's sheet offers the passkeys that have a slot here, the one the
-    /// user picks opens its slot, and the key in it opens the backup.
+    /// Opens the chosen backup with the key a passkey gives.
     func openWithPasskey(using controller: AuthorizationController) async {
         guard selected != nil, stage == .locked else {
             return
         }
-        problem = nil
         stage = .opening
-        let identity: String
-        do {
-            let used = try await Passkeys.use(slots, using: controller)
-            identity = try used.slot.open(with: used.secret)
-        } catch PasskeyError.canceled {
-            stage = .locked
-            return
-        } catch {
-            logger.error("A passkey did not open its slot")
-            problem = ErrorText.of(error)
+        guard let identity = await prompt.passkeyIdentity(using: controller) else {
             stage = .locked
             return
         }
@@ -216,15 +214,37 @@ final class RestoreModel {
             }
             let reachable = places.folders.compactMap { access.url(for: $0.id) }
             let items = RestoreItem.compare(entries, home: Home.url, reachable: reachable)
-            _ = Clipboard.clear(ifHolding: identity)
-            key = ""
+            prompt.accept(identity)
             keyRecipient = recipient
             opened = Opened(snapshot: snapshot, items: items, recipient: recipient)
             ticked = Set(items.filter(\.isTickedAtFirst).map(\.id))
             stage = .opened
         } catch {
             logger.error("A backup did not open: \(String(describing: error), privacy: .private)")
-            problem = ErrorText.of(error)
+            prompt.problem = ErrorText.of(error)
+            stage = .locked
+        }
+    }
+
+    /// Takes one version of a file from the history the user opened, as if its backup had just been opened with only
+    /// that file in it, so it goes back the way every restore does. `recipient` is the public half of the key.
+    func take(_ version: FileVersion, recipient: String) {
+        guard let places else {
+            return
+        }
+        forget()
+        selectedID = version.snapshot.id
+        do {
+            let access = try FolderAccess.open(places.folders)
+            defer { access.close() }
+            let reachable = places.folders.compactMap { access.url(for: $0.id) }
+            let items = RestoreItem.compare([version.entry], home: Home.url, reachable: reachable)
+            keyRecipient = recipient
+            opened = Opened(snapshot: version.snapshot, items: items, recipient: recipient)
+            ticked = Set(items.map(\.id))
+            stage = .opened
+        } catch {
+            prompt.problem = ErrorText.of(error)
             stage = .locked
         }
     }
@@ -291,26 +311,27 @@ final class RestoreModel {
     // MARK: Restoring
 
     /// Puts the ticked files back in place. The files they replace are saved first, as a snapshot of their own in
-    /// this Mac's backup folder, so the restore can be undone from Backups.
+    /// this Mac's backup folder, so the restore can be undone from Backups, and stashed as plain copies when the user
+    /// wants that, until they say the restore is right.
     func putBack() async {
         guard let opened, let places, stage == .opened else {
             return
         }
-        let items = puttableItems
-        guard !items.isEmpty else {
+        let entries = puttableItems.map(\.entry)
+        guard !entries.isEmpty else {
             return
         }
         stage = .working
         problem = nil
         do {
-            let access = try FolderAccess.open([places.backupFolder] + places.folders)
+            let stashes = model.stashesReplacedFiles
+            let stashFolder = stashes ? model.settings.stashFolder : nil
+            let access = try FolderAccess.open([places.backupFolder] + places.folders + [stashFolder].compactMap { $0 })
             defer { access.close() }
-            guard let picked = access.url(for: places.backupFolder.id) else {
-                throw AppProblem.folderGone(places.backupFolder.path)
-            }
-            let snapshotFolder = picked
-                .appending(path: Destination.appFolderName, directoryHint: .isDirectory)
-                .appending(path: places.macFolderName, directoryHint: .isDirectory)
+            let snapshotFolder = try places.snapshotFolder(access)
+            // Compared again: a file may have changed or appeared since the backup was opened, and is saved then too.
+            let reachable = places.folders.compactMap { access.url(for: $0.id) }
+            let items = RestoreItem.compare(entries, home: Home.url, reachable: reachable)
             let replaced = items.filter { $0.state != .missing }.map(\.location)
             let record = try await BackupRunner(age: tool).saveExact(
                 replaced,
@@ -322,10 +343,20 @@ final class RestoreModel {
             if let record {
                 model.rememberBeforeRestore(record)
             }
+            let changed = items.filter { $0.state == .changed }.map(\.location)
+            var check: RestoreCheck.ID?
+            if stashes, !changed.isEmpty {
+                check = try model.checks.stash(
+                    changed,
+                    backup: opened.snapshot.date,
+                    folders: places.folders,
+                    access: access
+                )
+            }
             let written = try Restorer.putBack(items)
-            finish(.putBack(files: written, savedFirst: record != nil))
+            finish(.putBack(files: written, savedFirst: record != nil, check: check))
             // The snapshot just saved joins the list.
-            load(places: places, selecting: selectedID)
+            reload()
         } catch {
             logger.error("A restore failed: \(String(describing: error), privacy: .private)")
             problem = ErrorText.of(error)
@@ -359,7 +390,7 @@ final class RestoreModel {
         ticked = []
         let brought: Int
         switch outcome {
-        case .putBack(let files, _), .copied(let files, _):
+        case .putBack(let files, _, _), .copied(let files, _):
             brought = files
         }
         asksForSupport = brought > 0 && model.shouldAskForSupport

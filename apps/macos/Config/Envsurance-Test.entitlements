@@ -3,9 +3,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- What a test copy on a developer's Mac carries: Envsurance-Release.entitlements, with the domain in its
-	     developer mode, in which macOS reads the site's apple-app-site-association file from the site itself, not
-	     from Apple's copy, once `sudo swcutil developer-mode -e 1` has switched that mode on. The script
+	<!-- What a test copy on a developer's Mac carries: the same as Envsurance-Release.entitlements. The script
 	     scripts/install-test-copy.sh signs with this file, an Apple Development identity of the team and a
 	     development profile that lists the Mac. -->
 	<key>com.apple.security.app-sandbox</key>
@@ -23,7 +21,7 @@
 	     names 23AGGU6WG5.com.envsurance.app under webcredentials. -->
 	<key>com.apple.developer.associated-domains</key>
 	<array>
-		<string>webcredentials:envsurance.com?mode=developer</string>
+		<string>webcredentials:envsurance.com</string>
 	</array>
 </dict>
 </plist>

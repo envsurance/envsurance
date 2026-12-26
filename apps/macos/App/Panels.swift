@@ -66,6 +66,22 @@ enum Panels {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
+    /// The folder a restore stashes the files it replaces in, or nil when the user cancels. The panel can make one.
+    static func chooseStashFolder() -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.prompt = String(localized: "Stash Here")
+        panel.message = String(localized: """
+            Choose or make a folder for the files a restore replaces. Pick a place that doesn't sync to the cloud.
+            """)
+        panel.directoryURL = Home.url
+        NSApplication.shared.activate()
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
     /// Where to save the policy PDF, or nil when the user cancels. It opens in Downloads, away from the backups.
     static func savePolicy() -> URL? {
         let panel = NSSavePanel()
@@ -89,6 +105,18 @@ enum Panels {
                 doesn't sync, or restore here anyway.
                 """,
             anyway: "Restore Here Anyway"
+        )
+    }
+
+    /// Asks before stashed copies go into a folder that syncs. True when the user stashes them there anyway.
+    static func confirmSyncedStash() -> Bool {
+        confirm(
+            title: "This folder syncs to the cloud",
+            detail: """
+                Stashed copies are not encrypted, so they would be uploaded as they are. Choose a folder that \
+                doesn't sync, or stash them here anyway.
+                """,
+            anyway: "Stash Here Anyway"
         )
     }
 

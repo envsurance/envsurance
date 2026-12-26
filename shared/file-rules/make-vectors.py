@@ -42,7 +42,7 @@ PRESETS = [
                                                  "*-credentials.json", "client_secret*.json"]),
     ("terraform", "Terraform variables", ["*.tfvars"]),
 ]
-NEVER_FILES = ["*.example", "*.sample", "*.template"]
+NEVER_FILES = ["*.example", "*.sample", "*.template", "*.stashed", "*.stashed-*"]
 NEVER_FOLDERS = ["node_modules", ".git", ".next", ".nuxt", ".svelte-kit", ".turbo", ".cache", ".venv", "venv",
                  "__pycache__", "dist", "build", "out", "vendor", "Pods", "DerivedData", ".gradle", "target",
                  ".terraform", "coverage"]
@@ -104,6 +104,15 @@ SCANS = [
         "dirs": [],
         "files": {"app/secrets/a.txt": 1, "app/secrets/deep/b.json": 1, "app/secrets/c.example": 1,
                   "app/other/a.txt": 1, "secrets/top.txt": 1, "app/notsecrets/x.txt": 1},
+        "links": {},
+    },
+    {
+        "name": "the copies a restore stashes are never saved, even in a folder saved whole",
+        "rules": ".env\n.env.*\n*.env\nsecrets/\n!*.stashed\n!*.stashed-*\n",
+        "roots": [""],
+        "dirs": [],
+        "files": {"app/.env": 1, "app/.env.stashed": 1, "app/.env.stashed-2": 1, "app/.env.local.stashed": 1,
+                  "app/secrets/a.txt": 1, "app/secrets/a.txt.stashed": 1, "app/.env.stash": 1},
         "links": {},
     },
     {

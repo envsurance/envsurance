@@ -30,8 +30,9 @@ public enum Presets {
         Preset(id: "terraform", title: "Terraform variables", patterns: ["*.tfvars"]),
     ]
 
-    /// Templates, which hold no secrets: never saved.
-    public static let neverFiles: [String] = ["*.example", "*.sample", "*.template"]
+    /// Never saved: templates, which hold no secrets, and the copies a restore stashes until the user has checked it,
+    /// whose contents the backups hold already.
+    public static let neverFiles: [String] = ["*.example", "*.sample", "*.template", "*.stashed", "*.stashed-*"]
 
     /// Folders that never hold anything worth saving: never entered.
     public static let neverFolders: [String] = [

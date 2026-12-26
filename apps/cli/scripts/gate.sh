@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # apps/cli/scripts/gate.sh (envsurance)
-# The gate of the command line version, the same on a computer and in CI: the shared rule cases are current,
-# the script parses, and its tests pass. The tests that back up and restore through age run when age 1.3 or
-# later is on the PATH; with ENVSURANCE_REQUIRE_AGE=1, as in CI, a missing age fails them instead.
+# The gate of the command line version, the same on a computer and in CI: the shared rule and history cases are
+# current, the script parses, and its tests pass. The tests that back up and restore through age run when age 1.3
+# or later is on the PATH; with ENVSURANCE_REQUIRE_AGE=1, as in CI, a missing age fails them instead.
 #
 # Run it from anywhere. It writes nothing in the repo: Python keeps no compiled files, and every test works in
 # a folder of its own under the temporary directory.
@@ -12,8 +12,9 @@ cli="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 root="$(cd "$cli/../.." && pwd)"
 export PYTHONDONTWRITEBYTECODE=1
 
-echo '== Shared rule cases'
+echo '== Shared rule and history cases'
 python3 "$root/shared/file-rules/make-vectors.py" --check
+python3 "$root/shared/history/make-vectors.py" --check
 
 echo '== Python and age'
 python3 --version

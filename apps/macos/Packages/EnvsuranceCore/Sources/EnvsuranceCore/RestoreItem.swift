@@ -42,11 +42,10 @@ public struct RestoreItem: Sendable, Hashable, Identifiable {
     /// Each entry with its place on a Mac with this home folder, compared with what is there. A place outside
     /// every folder in `reachable` is not looked at; with `reachable` nil, every place is.
     public static func compare(_ entries: [TarEntry], home: URL, reachable: [URL]?) -> [RestoreItem] {
-        let roots = reachable?.map { folderPath($0) }
-        return entries.map { entry in
+        entries.map { entry in
             let location = EntryName.location(of: entry.name, home: home)
             let path = location.standardizedFileURL.path(percentEncoded: false)
-            if let roots, !roots.contains(where: { path.hasPrefix($0) }) {
+            if let reachable, !reachable.contains(where: { FolderPath.components(of: location, in: $0) != nil }) {
                 return RestoreItem(entry: entry, location: location, state: .noAccess)
             }
             guard FileManager.default.fileExists(atPath: path) else {
@@ -57,11 +56,5 @@ public struct RestoreItem: Sendable, Hashable, Identifiable {
             }
             return RestoreItem(entry: entry, location: location, state: current == entry.contents ? .same : .changed)
         }
-    }
-
-    /// A folder's path ending in a slash, so a folder never matches another whose name starts the same way.
-    private static func folderPath(_ folder: URL) -> String {
-        let path = folder.standardizedFileURL.path(percentEncoded: false)
-        return path.hasSuffix("/") ? path : path + "/"
     }
 }

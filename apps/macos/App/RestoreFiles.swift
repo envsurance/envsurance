@@ -5,6 +5,7 @@ import SwiftUI
 /// The files of an opened backup, each compared with this Mac, and the two ways to restore the ticked ones: put
 /// them back in place, or copy them into a new folder.
 struct RestoreFiles: View {
+    @Environment(AppModel.self) private var model
     @Bindable var restore: RestoreModel
     let opened: RestoreModel.Opened
     /// Asks for the folders files may go back into, during setup's restore.
@@ -44,6 +45,9 @@ struct RestoreFiles: View {
             .listStyle(.bordered)
             if outsideCount > 0 {
                 outsideNote
+            }
+            if opened.items.contains(where: { $0.state == .changed }) {
+                StashChoice()
             }
             if let problem = restore.problem {
                 ProblemText(problem)
@@ -134,15 +138,24 @@ struct RestoreFiles: View {
         if counts.missing == 0 {
             return Text("""
                 This replaces ^[\(counts.replaced) file](inflect: true) on this Mac with their versions from \
-                \(date, format: style). Envsurance backs up the current versions first, so you can undo this from \
-                Backups.
+                \(date, format: style). \(savedFirst)
                 """)
         }
         return Text("""
             This replaces ^[\(counts.replaced) file](inflect: true) on this Mac with their versions from \
-            \(date, format: style), and puts back ^[\(counts.missing) missing file](inflect: true). Envsurance \
-            backs up the current versions first, so you can undo this from Backups.
+            \(date, format: style), and puts back ^[\(counts.missing) missing file](inflect: true). \(savedFirst)
             """)
+    }
+
+    /// What happens to the files that are replaced, before they are.
+    private var savedFirst: Text {
+        if model.stashesReplacedFiles {
+            return Text("""
+                Envsurance backs up the current versions first, stashes a copy of each, and asks you afterwards \
+                whether the restore is right.
+                """)
+        }
+        return Text("Envsurance backs up the current versions first, so you can undo this from Backups.")
     }
 
     /// Asks where the new folder goes, warning when that place syncs to a cloud, then copies the files there.

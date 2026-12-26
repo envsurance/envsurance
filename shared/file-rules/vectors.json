@@ -651,6 +651,29 @@
       ]
     },
     {
+      "name": "the copies a restore stashes are never saved, even in a folder saved whole",
+      "rules": ".env\n.env.*\n*.env\nsecrets/\n!*.stashed\n!*.stashed-*\n",
+      "roots": [
+        ""
+      ],
+      "dirs": [],
+      "files": {
+        "app/.env": 1,
+        "app/.env.stashed": 1,
+        "app/.env.stashed-2": 1,
+        "app/.env.local.stashed": 1,
+        "app/secrets/a.txt": 1,
+        "app/secrets/a.txt.stashed": 1,
+        "app/.env.stash": 1
+      },
+      "links": {},
+      "selected": [
+        "app/.env",
+        "app/.env.stash",
+        "app/secrets/a.txt"
+      ]
+    },
+    {
       "name": "patterns with a slash match the end of the path",
       "rules": "supabase/.env\napps/*/.env.local\n",
       "roots": [
@@ -824,7 +847,9 @@
   "neverFiles": [
     "*.example",
     "*.sample",
-    "*.template"
+    "*.template",
+    "*.stashed",
+    "*.stashed-*"
   ],
   "neverFolders": [
     "node_modules",

@@ -1,14 +1,26 @@
 # .github/workflows/cli.yml (envsurance)
-# The gate of the command line version on Linux, on every pull request, and by hand: apps/cli/scripts/gate.sh,
-# the same gate as on a computer, with age on the PATH so the tests back up and restore for real. The command line
-# version runs on Linux machines and servers, so it is tested there too. It takes about a minute.
+# The one required check of the repo, "typecheck, lint, test", on every pull request, and by hand. It runs on Linux and
+# takes about a minute, so a merge never waits for one of GitHub's Macs, which are short since November 2026.
 #
-# Its check, "Command line gate (Linux)", alerts and blocks nothing: the ruleset on main requires only
-# "typecheck, lint, test" (.github/workflows/macos.yml), which runs the same gate on macOS after the Mac gate.
+# Everything the repo can check without a Mac:
+#   every shell script parses
+#   the version of the Mac app and of the command line version agree (.github/scripts/release-version.sh)
+#   the entitlements files of the app, of a release and of a test copy agree
+#     (apps/macos/scripts/check-entitlement-files.py)
+#   the gate of the command line version (apps/cli/scripts/gate.sh): the shared vectors are current, and the tests
+#     back up and restore for real, with age on the PATH
+#
+# What needs a Mac is the Mac app's own gate. It runs three times before a user gets a change: on the maintainer's
+# Mac before the commit, on one of GitHub's Macs on every pull request (.github/workflows/macos.yml, which alerts and
+# blocks nothing), and again in .github/workflows/release.yml, which signs only what that gate has just passed.
+#
+# It runs on every pull request, whatever the pull request changes, because the ruleset on main requires its
+# check before a merge: a check that a path filter skipped would never report, and the pull request would wait
+# for it forever.
 #
 # age comes from its 1.4.0 release for Linux, checked against the SHA-256 below before it runs. The job reads
 # the repo and needs no secret.
-name: Command line
+name: Checks
 
 on:
   pull_request:
@@ -19,12 +31,12 @@ permissions:
 
 # A newer push to the same branch or pull request cancels the run it makes obsolete.
 concurrency:
-  group: cli-${{ github.ref }}
+  group: checks-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  gate:
-    name: Command line gate (Linux)
+  checks:
+    name: typecheck, lint, test
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -34,6 +46,22 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: The scripts parse
+        run: |
+          set -euo pipefail
+          git ls-files '*.sh' '*.conf' > "$RUNNER_TEMP/scripts"
+          while IFS= read -r script; do
+            bash -n "$script"
+          done < "$RUNNER_TEMP/scripts"
+          echo "$(wc -l < "$RUNNER_TEMP/scripts") scripts parse"
+
+      - name: The versions agree, and so do the entitlements files
+        run: |
+          set -euo pipefail
+          version=$(bash .github/scripts/release-version.sh)
+          echo "Envsurance $version"
+          python3 apps/macos/scripts/check-entitlement-files.py
 
       - name: age from its release, checked by its SHA-256
         env:
@@ -48,7 +76,7 @@ jobs:
           tar -xzf "$archive" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
 
-      - name: Gate
+      - name: Gate of the command line version
         env:
           ENVSURANCE_REQUIRE_AGE: '1'
         run: bash apps/cli/scripts/gate.sh

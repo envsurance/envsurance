@@ -17,9 +17,7 @@ enum PasskeySupport {
         else {
             return false
         }
-        // The test copies carry the domain with ?mode=developer, which reads the association file from the site itself.
-        let link = "webcredentials:\(KeySlot.domain)"
-        return domains.contains { $0 == link || $0.hasPrefix(link + "?") }
+        return domains.contains("webcredentials:\(KeySlot.domain)")
     }
 
     /// Whether macOS hands an app the secret of a security key, which it does from macOS 26.4. Passkeys in iCloud

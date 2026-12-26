@@ -1,5 +1,4 @@
 // apps/macos/App/KeyEntry.swift (envsurance)
-import AuthenticationServices
 import EnvsuranceCore
 import SwiftUI
 
@@ -8,7 +7,6 @@ import SwiftUI
 struct KeyEntry: View {
     @Bindable var restore: RestoreModel
     let snapshot: SnapshotFile
-    @Environment(\.authorizationController) private var authorizationController
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -19,42 +17,27 @@ struct KeyEntry: View {
                     a passkey you added, to see the files it holds.
                     """
             )
-            HStack {
-                SecureField("AGE-SECRET-KEY-PQ-1…", text: $restore.key)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityLabel(Text("Your key"))
-                    .onSubmit {
-                        open()
+            KeyFields(
+                prompt: restore.prompt,
+                title: "Open Backup",
+                isOpening: restore.stage == .opening,
+                open: {
+                    Task {
+                        await restore.open()
                     }
-                Button("Paste") {
-                    restore.pasteKey()
-                }
-            }
-            HStack(spacing: 12) {
-                Button("Open Backup") {
-                    open()
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .keyboardShortcut(.defaultAction)
-                .disabled(restore.key.isEmpty || restore.stage == .opening)
-                if restore.offersPasskeys {
-                    Button("Use a Passkey") {
-                        usePasskey()
+                },
+                openWithPasskey: { controller in
+                    Task {
+                        await restore.openWithPasskey(using: controller)
                     }
-                    .controlSize(.large)
-                    .disabled(restore.stage == .opening)
-                }
-                if restore.stage == .opening {
+                },
+                status: {
                     ProgressView()
                         .controlSize(.small)
                     Text("Opening…")
                         .foregroundStyle(.secondary)
                 }
-            }
-            if let problem = restore.problem {
-                ProblemText(problem)
-            }
+            )
             Label {
                 Text("""
                     Opening a backup changes nothing on this Mac: you choose what to restore next. Envsurance uses \
@@ -74,17 +57,5 @@ struct KeyEntry: View {
     /// When the backup was saved, in words.
     private var saved: String {
         snapshot.date.formatted(.dateTime.year().month(.wide).day().hour().minute())
-    }
-
-    private func open() {
-        Task {
-            await restore.open()
-        }
-    }
-
-    private func usePasskey() {
-        Task {
-            await restore.openWithPasskey(using: authorizationController)
-        }
     }
 }

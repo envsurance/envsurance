@@ -12,6 +12,8 @@ import SwiftUI
 final class WindowRouter {
     /// The restore of the Backups window. What it opened is let go when the window closes.
     let restore: RestoreModel
+    /// The history of files in the Backups window. What it opened is let go when the window closes.
+    let history = HistoryModel()
     private let model: AppModel
     @ObservationIgnored private var setupWindow: NSWindow?
     @ObservationIgnored private var backupsWindow: NSWindow?
@@ -83,16 +85,23 @@ final class WindowRouter {
     /// Shows Backups, with the snapshot `id` chosen when one is given (`SnapshotFile.id`).
     func showBackups(selecting id: SnapshotFile.ID? = nil) {
         let window = backupsWindow ?? makeWindow(
-            BackupsWindowContent(model: model, windows: self, restore: restore),
+            BackupsWindowContent(model: model, windows: self, restore: restore, history: history),
             title: "Envsurance Backups",
             resizable: true
         )
         if backupsWindow == nil {
+            // Room for the two pages of a file's history. The size the user gave it last takes over from this one.
+            window.setContentSize(NSSize(width: 1080, height: 680))
+            window.center()
             window.setFrameAutosaveName("Backups")
         }
         backupsWindow = window
         if let places = model.restorePlaces {
             restore.load(places: places, selecting: id)
+        }
+        if id != nil {
+            // A backup was asked for: the list by date shows it.
+            history.isShown = false
         }
         present(window)
     }
@@ -122,6 +131,8 @@ final class WindowRouter {
     private func windowWillClose(_ window: NSWindow?) {
         if let window, window === backupsWindow {
             restore.close()
+            history.close()
+            history.isShown = false
             backupsWindow = nil
         }
         if let window, window === setupWindow {

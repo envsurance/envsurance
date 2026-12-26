@@ -1,7 +1,7 @@
 <!-- apps/cli/README.md (envsurance) -->
 # Envsurance on the command line
 
-One Python script that backs up .env files and keys as post quantum encrypted snapshots, lists them and restores them, in the same [format](../../shared/FORMAT.md) as the Mac app. Use it on a Linux machine or a server, in a scheduled job, or to restore a Mac's backups without the app.
+One Python script that backs up .env files and keys as post quantum encrypted snapshots, lists them, restores them and shows how each file changed, in the same [format](../../shared/FORMAT.md) as the Mac app. Use it on a Linux machine or a server, in a scheduled job, or to restore a Mac's backups without the app.
 
 ## What you need
 
@@ -12,7 +12,7 @@ Copy `envsurance.py` anywhere and run it with `python3`, or put it on your `PATH
 
 ## Install
 
-From the first release, 0.9.0, on, Homebrew installs it on a Mac or on Linux, with age and Python:
+Homebrew installs it on a Mac or on Linux, with age and Python:
 
 ```bash
 brew install envsurance/tap/envsurance-cli
@@ -74,9 +74,37 @@ Put files back where they were:
 python3 envsurance.py restore ~/Backups/Envsurance/Studio/env-2026-12-17_09-30-00.tar.gz.age --in-place
 ```
 
-In place, the files that changed or are missing go back, and `--only Developer/app` limits it to one folder. Before anything is replaced, the current versions are saved as a snapshot of their own, encrypted to the same key, next to the one you restore: restore that one to undo. A file that belongs outside your home folder goes back only with `--outside-home`. With the key on a pipe, add `--yes`, since there's no prompt to confirm.
+In place, the files that changed or are missing go back, and `--only Developer/app` limits it to one folder. It shows what it will do and asks first; where there's no terminal to ask at, add `--yes`. Before anything is replaced, the current versions are saved as a snapshot of their own, encrypted to the same key, next to the one you restore: restore that one to undo. A file that belongs outside your home folder goes back only with `--outside-home`.
 
 After pasting your key, clear your clipboard: `pbcopy < /dev/null` on a Mac.
+
+## Check a restore
+
+At a terminal, a restore in place also stashes a plain copy of each file it replaces, next to the file: `.env` stays as `.env.stashed`, readable by you alone. Then it asks whether these are the versions you wanted:
+
+- `yes` deletes the copies.
+- `no` puts the old files back, after it saves what is there now as a snapshot.
+- `later` leaves both, so you can run your project first.
+
+`check` asks again, for every restore that still waits:
+
+```bash
+python3 envsurance.py check
+```
+
+In a script, `check --list` lists them, and `check --keep` or `check --undo` answers, with the restore's number when more than one waits.
+
+The copies are not encrypted. No backup takes them, and in a Git repository their names go into its private ignore list, `.git/info/exclude`. Keep them in a folder of your own with `--stash-in ~/Old`, or keep none with `--no-stash`. Without a terminal, as in a scheduled job, a restore makes no copies unless you add `--stash`. Which restores wait, with the paths of their copies, is kept in `~/.config/envsurance/checks.json`, which only you can read.
+
+## See how a file changed
+
+```bash
+pbpaste | python3 envsurance.py history --from ~/Backups
+```
+
+`history` reads your key once, opens this computer's snapshots in memory and lists the files they hold, the one that changed last first. Open one to see two versions side by side, before and after, with the lines that changed marked. Go to older and newer versions, show the values, which are hidden until you ask, and restore either version, which works like any restore in place. Nothing is written to disk until you restore.
+
+`--computer Studio` shows another computer's snapshots, and `--file acme/.env` opens one file. In a pipe it prints instead: the list of files, or with `--file` each version's date and the lines that changed, with the values hidden unless you add `--values`.
 
 ## Test it
 
@@ -84,4 +112,4 @@ After pasting your key, clear your clipboard: `pbcopy < /dev/null` on a Mac.
 bash apps/cli/scripts/gate.sh
 ```
 
-The tests run the shared rule cases in [`shared/file-rules`](../../shared/file-rules), which every version of Envsurance runs, and back up and restore through age when it is on your `PATH`.
+The tests run the shared cases in [`shared/file-rules`](../../shared/file-rules) and [`shared/history`](../../shared/history), which every version of Envsurance runs, and back up and restore through age when it is on your `PATH`.

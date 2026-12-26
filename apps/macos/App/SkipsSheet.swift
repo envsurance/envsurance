@@ -12,8 +12,8 @@ struct SkipsSheet: View {
             Text("Always skip")
                 .font(.headline)
             Text("""
-                Envsurance never backs up node_modules, .git, build output and templates. Add more here, one per \
-                line: a file name or pattern, or a folder name that ends in /.
+                Envsurance never backs up node_modules, .git, build output, templates and the copies a restore \
+                stashes. Add more here, one per line: a file name or pattern, or a folder name that ends in /.
                 """)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

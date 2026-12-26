@@ -6,8 +6,9 @@ import SwiftUI
 struct StartupSwitches: View {
     @Environment(AppModel.self) private var model
     @State private var opensAtLogin = LoginItem.isOn
+    /// What macOS said about the login item.
     @State private var note: LocalizedStringResource?
-    /// Whether the note is about the login item, which the user can switch in System Settings themselves.
+    /// Whether the user can switch the login item in System Settings themselves.
     @State private var pointsToLoginItems = false
     private let logger = Logger(subsystem: "com.envsurance.app", category: "login")
 
@@ -22,9 +23,8 @@ struct StartupSwitches: View {
                 isOn: Binding(
                     get: { model.settings.notifyAboutArrivals },
                     set: { on in
-                        Task {
-                            await setNotifyAboutArrivals(on)
-                        }
+                        model.update { $0.notifyAboutArrivals = on }
+                        ask(if: on)
                     }
                 )
             )
@@ -33,12 +33,14 @@ struct StartupSwitches: View {
                 isOn: Binding(
                     get: { model.settings.notifyOnFailure },
                     set: { on in
-                        Task {
-                            await setNotify(on)
-                        }
+                        model.update { $0.notifyOnFailure = on }
+                        ask(if: on)
                     }
                 )
             )
+            if model.settings.notifyAboutArrivals || model.settings.notifyOnFailure {
+                NotificationStatus()
+            }
             Text("""
                 New files in a project Envsurance backs up go into the next backup. A new project waits until you \
                 include it or leave it out, from the notification, the menu, or Backups.
@@ -59,6 +61,18 @@ struct StartupSwitches: View {
             }
         }
         .toggleStyle(.switch)
+        .task {
+            await model.announcer.refresh()
+        }
+    }
+
+    /// Asks macOS to allow notifications as soon as the user wants one. It asks the user the first time only.
+    private func ask(if isWanted: Bool) {
+        if isWanted {
+            Task {
+                await model.announcer.ask()
+            }
+        }
     }
 
     private func setOpensAtLogin(_ on: Bool) {
@@ -84,15 +98,5 @@ struct StartupSwitches: View {
             }
         }
         opensAtLogin = LoginItem.isOn
-    }
-
-    private func setNotify(_ on: Bool) async {
-        let done = await model.setNotifyOnFailure(on)
-        note = done ? nil : "Turn on notifications for Envsurance in System Settings, then try again."
-    }
-
-    private func setNotifyAboutArrivals(_ on: Bool) async {
-        let done = await model.setNotifyAboutArrivals(on)
-        note = done ? nil : "Turn on notifications for Envsurance in System Settings, then try again."
     }
 }

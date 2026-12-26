@@ -19,6 +19,10 @@ enum TestPaths {
     /// The shared test vectors, written by shared/file-rules/make-vectors.py.
     static let vectors = repoRoot.appending(path: "shared/file-rules/vectors.json", directoryHint: .notDirectory)
 
+    /// The shared test vectors of stashed copies and histories, written by shared/history/make-vectors.py.
+    static let historyVectors = repoRoot
+        .appending(path: "shared/history/vectors.json", directoryHint: .notDirectory)
+
     /// The age helpers scripts/build-age.sh builds, which the gate runs before the tests: the copies signed for
     /// Terminal. The app's copies in `bin` inherit its sandbox, and macOS stops them anywhere else.
     static let ageFolder = appFolder.appending(path: ".build/tools/age/terminal", directoryHint: .isDirectory)

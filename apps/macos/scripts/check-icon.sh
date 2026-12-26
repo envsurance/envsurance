@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # apps/macos/scripts/check-icon.sh (envsurance)
 # Checks that the app the gate built carries its own icon, compiled from App/AppIcon.icon, the Icon Composer
-# file: its Info.plist names AppIcon as the icon, and its asset catalog holds images named AppIcon, which macOS
-# 26 and later draw with Liquid Glass and Xcode flattens for macOS 15. Prints the icon file Xcode wrote for older
-# readers, when it wrote one.
+# file: its Info.plist names AppIcon as the icon, its asset catalog holds images named AppIcon, which macOS 26 and
+# later draw with Liquid Glass, and beside the catalog stands the flat icon Xcode draws from them for macOS 15 and
+# other older readers, AppIcon.icns. A Mac with a newer macOS never shows that one, so only this check tells when it
+# is missing.
 #
 #   bash apps/macos/scripts/check-icon.sh [APP]     from anywhere; APP is the gate's Release build when left out
 #
@@ -28,9 +29,8 @@ catalog="$app/Contents/Resources/Assets.car"
 assetutil --info "$catalog" 2> /dev/null | grep -E -q '"Name" *: *"AppIcon"' ||
   die 'the compiled asset catalog holds no image named AppIcon: App/AppIcon.icon did not compile into it'
 
-file=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$plist" 2> /dev/null) || file=
-if [ -n "$file" ] && [ -f "$app/Contents/Resources/${file%.icns}.icns" ]; then
-  printf 'check-icon: the app carries AppIcon in its asset catalog, and %s for older readers\n' "${file%.icns}.icns"
-else
-  printf 'check-icon: the app carries AppIcon in its asset catalog\n'
-fi
+file=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$plist" 2> /dev/null) ||
+  die "the app's Info.plist names no icon file for macOS 15 (CFBundleIconFile)"
+flat="$app/Contents/Resources/${file%.icns}.icns"
+[ -s "$flat" ] || die "the app lacks ${flat##*/}, its icon on macOS 15: Xcode drew no flat icon from App/AppIcon.icon"
+printf 'check-icon: the app carries AppIcon in its asset catalog, and %s for older readers\n' "${flat##*/}"

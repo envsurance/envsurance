@@ -41,7 +41,8 @@ public struct FileGroup: Sendable, Hashable {
         key(kind: "file", folderID: file.folderID, path: file.file.components)
     }
 
-    private static func key(kind: String, folderID: PickedFolder.ID, path: [String]) -> String {
+    /// The SHA-256 of a place inside a watched folder, told apart by what is there.
+    static func key(kind: String, folderID: PickedFolder.ID, path: [String]) -> String {
         let place = ([kind, folderID.uuidString] + path).joined(separator: "/")
         return Fingerprint.hex(Data(SHA256.hash(data: Data(place.utf8))))
     }

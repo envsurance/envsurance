@@ -6,8 +6,9 @@ import Foundation
 /// file it backs up, which it remembers by key (`FileGroup`).
 public struct Settings: Codable, Sendable, Hashable {
     /// The version of this layout. A file from a later version is never read or overwritten. Version 2 added
-    /// everything from `lastCheck` on; a version 1 file reads with their starting values.
-    public static let currentVersion = 2
+    /// everything from `lastCheck` on, and version 3 everything from `stashesReplacedFiles` on; an earlier file reads
+    /// with their starting values.
+    public static let currentVersion = 3
 
     public var version: Int
     /// The folders the user watches.
@@ -48,6 +49,12 @@ public struct Settings: Codable, Sendable, Hashable {
     public var supportAskedAt: Date?
     /// Whether the user said never to ask again.
     public var supportNeverAsk: Bool
+    /// Whether a restore keeps a plain copy of each file it replaces until the user has checked the restore.
+    public var stashesReplacedFiles: Bool
+    /// The folder those copies go into, or nil when each stays beside its file.
+    public var stashFolder: PickedFolder?
+    /// The restores the user has not checked yet, oldest first.
+    public var restoreChecks: [RestoreCheck]
 
     /// How many snapshots `history` keeps.
     public static let historyLimit = 500
@@ -73,6 +80,9 @@ public struct Settings: Codable, Sendable, Hashable {
         notifyAboutArrivals = true
         supportAskedAt = nil
         supportNeverAsk = false
+        stashesReplacedFiles = true
+        stashFolder = nil
+        restoreChecks = []
     }
 
     /// Reads settings of this version or an earlier one. What an earlier version did not have starts at its
@@ -101,6 +111,10 @@ public struct Settings: Codable, Sendable, Hashable {
             ?? start.notifyAboutArrivals
         supportAskedAt = try values.decodeIfPresent(Date.self, forKey: .supportAskedAt)
         supportNeverAsk = try values.decodeIfPresent(Bool.self, forKey: .supportNeverAsk) ?? start.supportNeverAsk
+        stashesReplacedFiles = try values.decodeIfPresent(Bool.self, forKey: .stashesReplacedFiles)
+            ?? start.stashesReplacedFiles
+        stashFolder = try values.decodeIfPresent(PickedFolder.self, forKey: .stashFolder)
+        restoreChecks = try values.decodeIfPresent([RestoreCheck].self, forKey: .restoreChecks) ?? start.restoreChecks
     }
 
     /// Adds a snapshot this Mac saved to `history`, keeping the newest `historyLimit`.

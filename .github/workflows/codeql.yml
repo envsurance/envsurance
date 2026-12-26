@@ -5,12 +5,15 @@
 #
 # Swift is analyzed while it is built, so its job runs the Mac app's gate (apps/macos/scripts/gate.sh), with the
 # same cache of built tools as .github/workflows/macos.yml, which a run on main saves for the pull requests that
-# follow. That job runs on GitHub's macOS 26 runner with Xcode 26, not on the Xcode 27 runner the gate uses
-# elsewhere: CodeQL traces a build through Intel code that macOS 27 and Xcode 27 no longer ship, so it cannot
-# trace there, and it does not read Swift 6.4, which Xcode 27 brings (GitHub's changelog of 2026-10-19). The app
-# builds with Xcode 26 as well. Move the job back once GitHub announces CodeQL for Xcode 27. Python and the
-# workflows are read without a build. Each job may write findings to code scanning and nothing else, and needs
-# no secret.
+# follow. That job runs on the same runner as those, with macOS 26 and Xcode 26: CodeQL traces a build through Intel
+# code that macOS 27 and Xcode 27 no longer ship, so it cannot trace there, and it does not read Swift 6.4, which
+# Xcode 27 brings (GitHub's changelog of 2026-10-19). Python and the workflows are read without a build. Each job may
+# write findings to code scanning and nothing else, and needs no secret. When GitHub has no Mac for the Swift job,
+# .github/workflows/retry.yml puts it back in the line.
+#
+# The Intel runner is for as long as it lasts: the same changelog deprecates CodeQL on Intel Macs from mid December
+# 2026, with no date for its end. CodeQL 2.27.7, which the action pinned below brings, still scans there. The
+# dependency wave that raises the action looks whether the Swift job still does, and otherwise moves it to macos-26.
 name: CodeQL
 
 on:
@@ -41,7 +44,7 @@ jobs:
       matrix:
         include:
           - language: swift
-            runner: macos-26
+            runner: macos-26-intel
             build-mode: manual
           - language: python
             runner: ubuntu-24.04
@@ -57,20 +60,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Xcode 26, the newest this runner holds, for CodeQL's Swift
+      - name: The newest Xcode 26 of this runner
         if: matrix.language == 'swift'
-        run: |
-          set -euo pipefail
-          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' -print | sort -V | tail -n 1)
-          if [ -z "$xcode" ]; then
-            echo "::error::This runner holds no Xcode 26, which CodeQL's Swift needs."
-            find /Applications -maxdepth 1 -name 'Xcode*.app' -print
-            exit 1
-          fi
-          sudo xcode-select -s "$xcode/Contents/Developer"
-          sw_vers
-          xcodebuild -version
-          swift --version
+        run: bash .github/scripts/select-xcode.sh
 
       - name: Start CodeQL
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7

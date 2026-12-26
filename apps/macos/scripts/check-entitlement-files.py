@@ -3,9 +3,8 @@
 """Checks that the entitlements files of the three kinds of build agree. Config/Envsurance.entitlements is what the
 gate's ad hoc build carries. Config/Envsurance-Release.entitlements, for a release, and
 Config/Envsurance-Test.entitlements, for a test copy on a developer's Mac, hold exactly the same keys and values,
-plus three: the team's application identifier, its team identifier, and the link to envsurance.com for passkeys,
-which is webcredentials:envsurance.com in a release and the same in developer mode in a test copy. The bundle
-identifier in project.yml has to be the one the identifiers name.
+plus three: the team's application identifier, its team identifier, and the link to envsurance.com for passkeys. The
+bundle identifier in project.yml has to be the one the identifiers name.
 
 scripts/gate.conf runs it before anything is built. Python 3.9 or later, standard library only."""
 import plistlib
@@ -16,10 +15,7 @@ from pathlib import Path
 TEAM = "23AGGU6WG5"
 BUNDLE = "com.envsurance.app"
 LINK = "webcredentials:envsurance.com"
-KINDS = {
-    "Envsurance-Release.entitlements": [LINK],
-    "Envsurance-Test.entitlements": [LINK + "?mode=developer"],
-}
+KINDS = ["Envsurance-Release.entitlements", "Envsurance-Test.entitlements"]
 
 
 def load(path):
@@ -38,11 +34,11 @@ def main():
     if not re.search(r"^\s*PRODUCT_BUNDLE_IDENTIFIER:\s*" + re.escape(BUNDLE) + r"\s*$", spec, re.MULTILINE):
         problems.append(f"project.yml does not give the app the bundle identifier {BUNDLE}")
     base = load(config / "Envsurance.entitlements")
-    for name, domains in KINDS.items():
+    for name in KINDS:
         expected = dict(base)
         expected["com.apple.application-identifier"] = f"{TEAM}.{BUNDLE}"
         expected["com.apple.developer.team-identifier"] = TEAM
-        expected["com.apple.developer.associated-domains"] = domains
+        expected["com.apple.developer.associated-domains"] = [LINK]
         actual = load(config / name)
         for key in sorted(set(expected) | set(actual)):
             if key not in actual:

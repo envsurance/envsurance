@@ -9,19 +9,23 @@
 #   2. age's source release AGE_VERSION, downloaded from its GitHub release and checked against its SHA-256.
 #      It carries every dependency in vendor/, so Go runs with its network switched off from here on
 #      (GOPROXY=off, GOFLAGS=-mod=vendor, GOTOOLCHAIN=local)
-#   3. age's own tests, offline
+#   3. age's own tests, offline, when scripts/age-build.sha256 is missing: a build passes them before it is
+#      recorded. With a record they don't run, because step 5 lets only the recorded bytes through, and those have
+#      passed. Running them again could only measure the Mac: one of them fails when a plugin takes more than 5
+#      seconds to answer, as on GitHub's Intel Macs. They run one at a time, so that nothing slows them but the Mac,
+#      and each package has half an hour instead of Go's ten minutes.
 #   4. age and age-keygen for Apple silicon and Intel, with cgo off and -trimpath, which makes the build
 #      reproducible: the same pins give the same bytes on any Mac
 #   5. those four builds against scripts/age-build.sha256, so a build that differs fails the gate. When the
-#      file is missing, the first build writes it, to be committed; in CI a missing file fails
+#      file is missing, a build that passed step 3 writes it, to be committed; in CI a missing file fails
 #   6. each pair joined into one universal binary, twice, each signed ad hoc for where it runs:
 #      .build/tools/age/bin for the app, with the hardened runtime and Config/Helper.entitlements, which keep
 #      a helper inside the sandbox of the app that starts it. macOS stops such a helper anywhere else.
 #      .build/tools/age/terminal for the tests and Terminal, with no entitlements.
 #      Both are made from the same checked builds.
-# Steps 1 to 4 run again only when this file or the helper entitlements change. Every run checks the four
-# builds against the record and makes the universal binaries again from them, so nothing in .build/tools/age
-# is used that this run did not make.
+# Steps 1 to 4 run again when this file or the helper entitlements change, and whenever the record is missing.
+# Every run checks the four builds against the record and makes the universal binaries again from them, so
+# nothing in .build/tools/age is used that this run did not make.
 #
 # Downloads two files the first time. Writes into .build/tools and, once, scripts/age-build.sha256. Go runs
 # with its home, caches and settings inside .build/tools/age, so nothing changes outside this folder.
@@ -64,6 +68,15 @@ done
 
 sha() { shasum -a 256 "$1" | cut -d ' ' -f 1; }
 
+# Before anything is downloaded: a record has to be for these pins, and CI can't make one.
+if [ -f "$RECORD" ]; then
+  grep -q -x -F -e "$PINS" "$RECORD" ||
+    die "scripts/age-build.sha256 is for other pins than this script's ($PINS). After changing the pins," \
+      'delete the file and run the gate: it runs the tests of age, then records the new build.'
+elif [ "${CI:-}" = true ]; then
+  die 'scripts/age-build.sha256 is missing. Run the gate on a Mac, commit the file it writes, then push again.'
+fi
+
 # What steps 1 to 4 depend on: the pins and flags in this file, and the entitlements.
 key=$(cat "$SELF" "$ENTITLEMENTS" | shasum -a 256 | cut -d ' ' -f 1)
 
@@ -100,7 +113,7 @@ go_home() {
   printf '%s %s\n' "$GO_VERSION" "$want" > "$home/.pinned" || die "cannot write $home/.pinned"
 }
 
-# Steps 1 to 4: Go, the source, the tests and the four builds.
+# Steps 1 to 4: Go, the source, the tests when this build is to be recorded, and the four builds.
 build_thin() {
   go_home
   src="$AGE_DIR/src"
@@ -136,8 +149,11 @@ build_thin() {
     GOWORK=off
     CGO_ENABLED=0
     export GOROOT PATH HOME GOPATH GOCACHE GOENV GOTOOLCHAIN GOFLAGS GOPROXY GOSUMDB GOWORK CGO_ENABLED
-    say "running the tests of age $AGE_VERSION with $(go version)"
-    go test ./... || exit 2
+    if [ ! -f "$RECORD" ]; then
+      say "running the tests of age $AGE_VERSION with $(go version), one at a time, which takes a few minutes"
+      go test -p 1 -parallel 1 -timeout 30m ./... || exit 2
+    fi
+    say "building age $AGE_VERSION with $(go version)"
     for arch in $ARCHES; do
       for command in $COMMANDS; do
         GOOS=darwin GOARCH=$arch go build -trimpath -buildvcs=false \
@@ -147,7 +163,7 @@ build_thin() {
   )
   case $? in
     0) ;;
-    2) die "the tests of age $AGE_VERSION failed. Nothing was built." ;;
+    2) die "the tests of age $AGE_VERSION failed. Nothing was built or recorded." ;;
     *) die "building age $AGE_VERSION failed" ;;
   esac
   rm -rf "$src"
@@ -169,7 +185,7 @@ thin_hashes() {
 }
 
 built=0
-if [ "$(cat "$STAMP" 2>/dev/null)" != "$key" ] || ! thin_hashes > /dev/null; then
+if [ ! -f "$RECORD" ] || [ "$(cat "$STAMP" 2>/dev/null)" != "$key" ] || ! thin_hashes > /dev/null; then
   build_thin
   built=1
 fi
@@ -177,19 +193,14 @@ hashes=$(thin_hashes) || die "the builds in $THIN are incomplete. Delete $AGE_DI
 
 # Step 5: the record.
 if [ -f "$RECORD" ]; then
-  grep -q -x -F -e "$PINS" "$RECORD" ||
-    die "scripts/age-build.sha256 is for other pins than this script's ($PINS). After changing the pins," \
-      'delete the file and run the gate: the new build writes it again.'
   recorded=$(grep -E '^[0-9a-f]{64}  ' "$RECORD" | sort -k 2)
   if [ "$recorded" != "$hashes" ]; then
     printf 'build-age: this build of age differs from the one recorded in scripts/age-build.sha256.\n' >&2
     printf 'Recorded:\n%s\nBuilt here:\n%s\n' "$recorded" "$hashes" >&2
     die 'the same pins have to give the same bytes. Nothing was signed.'
   fi
-  [ "$built" = 1 ] && say "the build matches scripts/age-build.sha256"
+  [ "$built" = 1 ] && say "the build matches scripts/age-build.sha256, recorded after age's own tests had passed"
 else
-  [ "${CI:-}" = true ] &&
-    die 'scripts/age-build.sha256 is missing. Run the gate on a Mac, commit the file it writes, then push again.'
   {
     printf '# apps/macos/scripts/age-build.sha256 (envsurance)\n'
     printf '# Written by scripts/build-age.sh: the SHA-256 of age and age-keygen, built from age %s\n' "$AGE_VERSION"

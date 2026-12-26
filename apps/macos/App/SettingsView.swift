@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var editor: PlanEditor?
     @State private var restore: RestoreModel?
+    @State private var history = HistoryModel()
 
     var body: some View {
         Group {
@@ -22,7 +23,7 @@ struct SettingsView: View {
                         .tabItem { Label("Where and When", systemImage: "externaldrive") }
                     KeySettings()
                         .tabItem { Label("Key", systemImage: "key") }
-                    BackupsView(restore: restore)
+                    BackupsView(restore: restore, history: history)
                         .tabItem { Label("Backups", systemImage: "clock.arrow.circlepath") }
                     GeneralSettings()
                         .tabItem { Label("General", systemImage: "gearshape") }
@@ -52,6 +53,7 @@ struct SettingsView: View {
         }
         .onDisappear {
             restore?.close()
+            history.close()
         }
     }
 }

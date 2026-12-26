@@ -1,0 +1,740 @@
+{
+  "hidden": "••••••",
+  "stashed": [
+    {
+      "name": ".env",
+      "number": 1,
+      "stashed": ".env.stashed"
+    },
+    {
+      "name": ".env",
+      "number": 2,
+      "stashed": ".env.stashed-2"
+    },
+    {
+      "name": ".env.local",
+      "number": 1,
+      "stashed": ".env.local.stashed"
+    },
+    {
+      "name": "firebase.json",
+      "number": 1,
+      "stashed": "firebase.json.stashed"
+    },
+    {
+      "name": "prod.env",
+      "number": 12,
+      "stashed": "prod.env.stashed-12"
+    },
+    {
+      "name": "a b.pem",
+      "number": 1,
+      "stashed": "a b.pem.stashed"
+    }
+  ],
+  "originals": [
+    {
+      "name": ".env",
+      "original": null
+    },
+    {
+      "name": ".env.stashed",
+      "original": ".env"
+    },
+    {
+      "name": ".env.stashed-2",
+      "original": ".env"
+    },
+    {
+      "name": ".env.local.stashed",
+      "original": ".env.local"
+    },
+    {
+      "name": ".stashed",
+      "original": null
+    },
+    {
+      "name": ".env.stashed-",
+      "original": null
+    },
+    {
+      "name": ".env.stashed-x",
+      "original": null
+    },
+    {
+      "name": ".env.stashed-2.stashed",
+      "original": ".env.stashed-2"
+    },
+    {
+      "name": "notes.stashed.txt",
+      "original": null
+    },
+    {
+      "name": ".env.STASHED",
+      "original": null
+    },
+    {
+      "name": ".env.stashed-٢",
+      "original": null
+    }
+  ],
+  "lines": [
+    {
+      "line": "",
+      "hidden": ""
+    },
+    {
+      "line": "   ",
+      "hidden": "   "
+    },
+    {
+      "line": "DATABASE_URL=postgres://localhost/acme",
+      "hidden": "DATABASE_URL=••••••"
+    },
+    {
+      "line": "export API_KEY=abc",
+      "hidden": "export API_KEY=••••••"
+    },
+    {
+      "line": "EMPTY=",
+      "hidden": "EMPTY="
+    },
+    {
+      "line": "SPACED = a value ",
+      "hidden": "SPACED = ••••••"
+    },
+    {
+      "line": "  INDENTED=1",
+      "hidden": "  INDENTED=••••••"
+    },
+    {
+      "line": "\tTABBED=1",
+      "hidden": "\tTABBED=••••••"
+    },
+    {
+      "line": "QUOTED=\"a = b\"",
+      "hidden": "QUOTED=••••••"
+    },
+    {
+      "line": "# a comment",
+      "hidden": "# a comment"
+    },
+    {
+      "line": "# API_KEY=old",
+      "hidden": "# API_KEY=••••••"
+    },
+    {
+      "line": "#API_KEY=old",
+      "hidden": "#API_KEY=••••••"
+    },
+    {
+      "line": "; name = value",
+      "hidden": "; name = ••••••"
+    },
+    {
+      "line": "# see the notes from Tuesday",
+      "hidden": "# see the notes from Tuesday"
+    },
+    {
+      "line": "# old key 0123456789abcdefghij kept",
+      "hidden": "# old key •••••• kept"
+    },
+    {
+      "line": "// token: abc",
+      "hidden": "// token: ••••••"
+    },
+    {
+      "line": "{",
+      "hidden": "{"
+    },
+    {
+      "line": "}",
+      "hidden": "}"
+    },
+    {
+      "line": "},",
+      "hidden": "},"
+    },
+    {
+      "line": "[",
+      "hidden": "["
+    },
+    {
+      "line": "  ],",
+      "hidden": "  ],"
+    },
+    {
+      "line": "  \"api_key\": \"abc\",",
+      "hidden": "  \"api_key\": ••••••,"
+    },
+    {
+      "line": "  \"api_key\": \"abc\"",
+      "hidden": "  \"api_key\": ••••••"
+    },
+    {
+      "line": "  \"keys\": {",
+      "hidden": "  \"keys\": {"
+    },
+    {
+      "line": "  \"list\": [",
+      "hidden": "  \"list\": ["
+    },
+    {
+      "line": "  \"none\": {},",
+      "hidden": "  \"none\": {},"
+    },
+    {
+      "line": "name: value",
+      "hidden": "name: ••••••"
+    },
+    {
+      "line": "- name: value",
+      "hidden": "- name: ••••••"
+    },
+    {
+      "line": "- value",
+      "hidden": "••••••"
+    },
+    {
+      "line": "block: |",
+      "hidden": "block: |"
+    },
+    {
+      "line": "key: >-",
+      "hidden": "key: >-"
+    },
+    {
+      "line": "-----BEGIN PRIVATE KEY-----",
+      "hidden": "-----BEGIN PRIVATE KEY-----"
+    },
+    {
+      "line": "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC",
+      "hidden": "••••••"
+    },
+    {
+      "line": "-----END PRIVATE KEY-----",
+      "hidden": "-----END PRIVATE KEY-----"
+    },
+    {
+      "line": "-----BEGIN secret-----",
+      "hidden": "••••••"
+    },
+    {
+      "line": "<dict>",
+      "hidden": "<dict>"
+    },
+    {
+      "line": "</dict>",
+      "hidden": "</dict>"
+    },
+    {
+      "line": "<true/>",
+      "hidden": "<true/>"
+    },
+    {
+      "line": "<key>API_KEY</key>",
+      "hidden": "<key>API_KEY</key>"
+    },
+    {
+      "line": "\t<string>abc</string>",
+      "hidden": "\t<string>••••••</string>"
+    },
+    {
+      "line": "<string></string>",
+      "hidden": "<string></string>"
+    },
+    {
+      "line": "<?xml version=\"1.0\"?>",
+      "hidden": "••••••"
+    },
+    {
+      "line": "//registry.npmjs.org/:_authToken=abc",
+      "hidden": "//registry.npmjs.org/:••••••"
+    },
+    {
+      "line": "https://user:secret@example.com",
+      "hidden": "https:••••••"
+    },
+    {
+      "line": "plainsecret",
+      "hidden": "••••••"
+    },
+    {
+      "line": "=value",
+      "hidden": "••••••"
+    },
+    {
+      "line": ": value",
+      "hidden": "••••••"
+    },
+    {
+      "line": "café=value",
+      "hidden": "••••••"
+    },
+    {
+      "line": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=value",
+      "hidden": "••••••"
+    },
+    {
+      "line": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=value",
+      "hidden": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=••••••"
+    },
+    {
+      "line": "multi word name = value",
+      "hidden": "multi word name = ••••••"
+    },
+    {
+      "line": "a(b)=c",
+      "hidden": "••••••"
+    },
+    {
+      "line": "NAME=a,",
+      "hidden": "NAME=••••••,"
+    },
+    {
+      "line": "c2VjcmV0LXZhbHVlLWhlcmU=",
+      "hidden": "••••••"
+    },
+    {
+      "line": "c2VjcmV0LXZhbHVlLQ==",
+      "hidden": "••••••"
+    },
+    {
+      "line": "JBSWY3DPEHPK3PXP====",
+      "hidden": "••••••"
+    },
+    {
+      "line": "# c2VjcmV0LXZhbHVlLWhlcmU=",
+      "hidden": "# ••••••"
+    },
+    {
+      "line": "A_LONG_SETTING_WITH_NO_VALUE=",
+      "hidden": "A_LONG_SETTING_WITH_NO_VALUE="
+    },
+    {
+      "line": "shortName=",
+      "hidden": "shortName="
+    },
+    {
+      "line": "aLongSettingInCamelCase=",
+      "hidden": "••••••"
+    },
+    {
+      "line": "NAME==",
+      "hidden": "••••••"
+    },
+    {
+      "line": "NAME= =",
+      "hidden": "NAME= ••••••"
+    }
+  ],
+  "texts": [
+    {
+      "text": "",
+      "lines": []
+    },
+    {
+      "text": "A=1",
+      "lines": [
+        "A=1"
+      ]
+    },
+    {
+      "text": "A=1\n",
+      "lines": [
+        "A=1"
+      ]
+    },
+    {
+      "text": "A=1\nB=2\n",
+      "lines": [
+        "A=1",
+        "B=2"
+      ]
+    },
+    {
+      "text": "A=1\r\nB=2\r\n",
+      "lines": [
+        "A=1",
+        "B=2"
+      ]
+    },
+    {
+      "text": "A=1\rB=2",
+      "lines": [
+        "A=1",
+        "B=2"
+      ]
+    },
+    {
+      "text": "\n",
+      "lines": [
+        ""
+      ]
+    },
+    {
+      "text": "A=1\n\n",
+      "lines": [
+        "A=1",
+        ""
+      ]
+    },
+    {
+      "text": "\n\nA=1",
+      "lines": [
+        "",
+        "",
+        "A=1"
+      ]
+    }
+  ],
+  "changes": [
+    {
+      "old": [],
+      "new": [],
+      "removed": [],
+      "added": []
+    },
+    {
+      "old": [
+        "A=1"
+      ],
+      "new": [
+        "A=1"
+      ],
+      "removed": [],
+      "added": []
+    },
+    {
+      "old": [],
+      "new": [
+        "A=1"
+      ],
+      "removed": [],
+      "added": [
+        0
+      ]
+    },
+    {
+      "old": [
+        "A=1"
+      ],
+      "new": [],
+      "removed": [
+        0
+      ],
+      "added": []
+    },
+    {
+      "old": [
+        "A=1",
+        "B=2"
+      ],
+      "new": [
+        "A=1",
+        "B=3"
+      ],
+      "removed": [
+        1
+      ],
+      "added": [
+        1
+      ]
+    },
+    {
+      "old": [
+        "A=1",
+        "B=2",
+        "C=3"
+      ],
+      "new": [
+        "A=1",
+        "C=3"
+      ],
+      "removed": [
+        1
+      ],
+      "added": []
+    },
+    {
+      "old": [
+        "A=1",
+        "C=3"
+      ],
+      "new": [
+        "A=1",
+        "B=2",
+        "C=3"
+      ],
+      "removed": [],
+      "added": [
+        1
+      ]
+    },
+    {
+      "old": [
+        "A=1",
+        "B=2"
+      ],
+      "new": [
+        "B=2",
+        "A=1"
+      ],
+      "removed": [
+        0
+      ],
+      "added": [
+        1
+      ]
+    },
+    {
+      "old": [
+        "",
+        "A=1",
+        "",
+        "B=2"
+      ],
+      "new": [
+        "",
+        "A=1",
+        "",
+        "",
+        "B=2"
+      ],
+      "removed": [],
+      "added": [
+        3
+      ]
+    },
+    {
+      "old": [
+        "A",
+        "B",
+        "C",
+        "A",
+        "B",
+        "B",
+        "A"
+      ],
+      "new": [
+        "C",
+        "B",
+        "A",
+        "B",
+        "A",
+        "C"
+      ],
+      "removed": [
+        0,
+        1,
+        3
+      ],
+      "added": [
+        2,
+        5
+      ]
+    },
+    {
+      "old": [
+        "X",
+        "A=1",
+        "A=1"
+      ],
+      "new": [
+        "A=1",
+        "Y",
+        "A=1",
+        "A=1"
+      ],
+      "removed": [
+        0
+      ],
+      "added": [
+        0,
+        1
+      ]
+    },
+    {
+      "old": [
+        "A=1",
+        "B=2"
+      ],
+      "new": [
+        "C=3",
+        "D=4",
+        "E=5"
+      ],
+      "removed": [
+        0,
+        1
+      ],
+      "added": [
+        0,
+        1,
+        2
+      ]
+    }
+  ],
+  "histories": [
+    {
+      "snapshots": [],
+      "files": []
+    },
+    {
+      "snapshots": [
+        {
+          "date": 1,
+          "files": {
+            "app/.env": "A=1\n"
+          }
+        },
+        {
+          "date": 2,
+          "files": {
+            "app/.env": "A=1\n"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "app/.env",
+          "versions": [
+            {
+              "date": 1,
+              "contents": "A=1\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "snapshots": [
+        {
+          "date": 3,
+          "files": {
+            "app/.env": "A=2\n",
+            "api/.env": "K=1\n"
+          }
+        },
+        {
+          "date": 1,
+          "files": {
+            "app/.env": "A=1\n",
+            "api/.env": "K=1\n"
+          }
+        },
+        {
+          "date": 2,
+          "files": {
+            "app/.env": "A=1\n",
+            "api/.env": "K=1\n"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "app/.env",
+          "versions": [
+            {
+              "date": 1,
+              "contents": "A=1\n"
+            },
+            {
+              "date": 3,
+              "contents": "A=2\n"
+            }
+          ]
+        },
+        {
+          "name": "api/.env",
+          "versions": [
+            {
+              "date": 1,
+              "contents": "K=1\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "snapshots": [
+        {
+          "date": 1,
+          "files": {
+            "a/.env": "1",
+            "b/.env": "x"
+          }
+        },
+        {
+          "date": 2,
+          "files": {
+            "a/.env": "2",
+            "b/.env": "x"
+          }
+        },
+        {
+          "date": 3,
+          "files": {
+            "a/.env": "1"
+          }
+        },
+        {
+          "date": 4,
+          "files": {
+            "a/.env": "1",
+            "b/.env": "y"
+          }
+        },
+        {
+          "date": 5,
+          "files": {
+            "a/.env": "1",
+            "b/.env": "y",
+            "c/.env": "new"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "b/.env",
+          "versions": [
+            {
+              "date": 1,
+              "contents": "x"
+            },
+            {
+              "date": 4,
+              "contents": "y"
+            }
+          ]
+        },
+        {
+          "name": "a/.env",
+          "versions": [
+            {
+              "date": 1,
+              "contents": "1"
+            },
+            {
+              "date": 2,
+              "contents": "2"
+            },
+            {
+              "date": 3,
+              "contents": "1"
+            }
+          ]
+        },
+        {
+          "name": "c/.env",
+          "versions": [
+            {
+              "date": 5,
+              "contents": "new"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
