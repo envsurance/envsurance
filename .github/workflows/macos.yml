@@ -1,17 +1,17 @@
 # .github/workflows/macos.yml (envsurance)
-# The one required check of the repo, "typecheck, lint, test": the gates of the Mac app and of the command line
-# version, on every pull request, and by hand.
+# The gates of the Mac app and of the command line version on one of GitHub's Macs, on every pull request, and by
+# hand. Its check, "Mac app gate", alerts and blocks nothing: the check a merge needs is "typecheck, lint, test"
+# (.github/workflows/cli.yml), on Linux, so that a merge never waits for a Mac GitHub doesn't have.
 #
-# One job on GitHub's Xcode 27 runner (macOS 27, Xcode 27, the same major Xcode and SDK as Josh's Mac). First
-# apps/macos/scripts/gate.sh, the same gate as on the Mac: it fetches XcodeGen and Go at the releases the scripts
+# One job on GitHub's Intel runner with macOS 26 and the newest Xcode 26 it holds. Since November 2026 GitHub is short
+# of Apple silicon Macs, and xcode-27, macos-26 and the other labels without -intel all wait for those. The Intel ones
+# are machines of their own. The app is built for both kinds of Mac on either. What Xcode 27 makes of it, the gate on
+# the maintainer's own Mac shows.
+#
+# First apps/macos/scripts/gate.sh, the same gate as on the Mac: it fetches XcodeGen and Go at the releases the scripts
 # pin, checks each by its SHA-256, builds age from its source, runs the package tests and builds the app. Then the
 # icon of the built app (apps/macos/scripts/check-icon.sh), and the command line version's gate with the age the
-# Mac gate just built, so the one check covers both versions. .github/workflows/cli.yml runs the command line
-# gate on Linux too, as a check that alerts and blocks nothing. The job reads the repo and needs no secret.
-#
-# It runs on every pull request, whatever the pull request changes, because the ruleset on main requires its
-# check before a merge: a check that a path filter skipped would never report, and the pull request would wait
-# for it forever.
+# Mac gate just built. The job reads the repo and needs no secret.
 #
 # What the gate builds into .build/tools is cached between runs, keyed by the scripts that pin it. A pull
 # request's cache is its own, so nothing a pull request builds reaches a run on main; a pull request starts from
@@ -36,8 +36,8 @@ concurrency:
 
 jobs:
   gate:
-    name: typecheck, lint, test
-    runs-on: xcode-27
+    name: Mac app gate
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       # Actions are pinned to a commit; the comment names the release that commit is. The dependency wave raises
@@ -47,11 +47,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Xcode and Swift on this runner
-        run: |
-          sw_vers
-          xcodebuild -version
-          swift --version
+      - name: The newest Xcode 26 of this runner
+        run: bash .github/scripts/select-xcode.sh
 
       - name: Restore the tools the gate built before
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -17,7 +17,14 @@ You need a Mac with macOS 15 or later, Xcode (from the App Store, opened once), 
 bash apps/macos/scripts/gate.sh
 ```
 
-The gate checks that the shared test vectors are current, builds age and age-keygen from age's source and checks them against `apps/macos/scripts/age-build.sha256`, runs the tests of `EnvsuranceCore`, generates the Xcode project from `project.yml`, builds the app for Apple silicon and Intel with warnings as errors, and checks the permissions of the built app and of the tools it carries. It writes a log of the run, with how long each step took, to `apps/macos/.build/gate/last-run.log`. CI runs the same gate on every pull request, then checks the built app's icon and runs the command line version's gate, all in one check, "typecheck, lint, test". A pull request can merge once that check is green, and it is merged as one squashed commit. When GitHub has no Mac for a run within 15 minutes it stops the run, and `.github/workflows/retry.yml` puts it back in the line, so give a red run without a single step a while.
+The gate checks that the shared test vectors are current, builds age and age-keygen from age's source and checks them against `apps/macos/scripts/age-build.sha256`, runs the tests of `EnvsuranceCore`, generates the Xcode project from `project.yml`, builds the app for Apple silicon and Intel with warnings as errors, and checks the permissions of the built app and of the tools it carries. It writes a log of the run, with how long each step took, to `apps/macos/.build/gate/last-run.log`.
+
+Every pull request gets two checks:
+
+- "typecheck, lint, test" runs on Linux in about a minute: the command line version's gate, and all of the Mac app that can be checked without a Mac. A pull request can merge once it is green, and it is merged as one squashed commit.
+- "Mac app gate" runs the gate above on one of GitHub's Macs, then checks the built app's icon and runs the command line version's gate there. It doesn't block a merge, because GitHub can be short of Macs. So run the gate on your own Mac before you open a pull request that touches the app.
+
+A release passes the whole gate once more before it is signed.
 
 Passkeys need a copy of the app signed with the team's identity and a provisioning profile, which a build of your own can't carry: in it, the Passkeys section says so and everything else works. Maintainers test passkeys with `apps/macos/scripts/install-test-copy.sh`.
 

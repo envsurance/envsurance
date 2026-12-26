@@ -1,7 +1,9 @@
 # .github/workflows/retry.yml (envsurance)
-# Puts a run back in the line when GitHub had no Mac for it. Since November 2026 GitHub has had too few Macs: a job
-# that gets none within 15 minutes is stopped, and its run turns red without one step having run ("The job was not
-# acquired by Runner of type hosted even after multiple attempts"). GitHub doesn't try again by itself.
+# Puts a run back in the line when GitHub had no Mac for it. Since November 2026 GitHub has had too few Macs, those with
+# Apple silicon above all, and a job that gets none within 15 minutes is stopped: its run turns red without one step
+# having run ("The job was not acquired by Runner of type hosted even after multiple attempts"). GitHub doesn't try
+# again by itself. The Mac jobs here ask for Intel Macs, which are rarely short, and no merge waits for them, so
+# this is the net under them.
 #
 # This runs after every run of the workflows below that turned red, and looks at the jobs that did not pass. When none
 # of them ever got a machine, it starts them again, up to 20 tries in all, which is about 5 hours of waiting. When a
