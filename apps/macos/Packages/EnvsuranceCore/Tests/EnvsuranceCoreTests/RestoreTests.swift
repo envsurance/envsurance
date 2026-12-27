@@ -121,6 +121,25 @@ struct RestoreTests {
         #expect(places == ["/opt/app/.env"])
     }
 
+    @Test("Setup's restore asks for folders as soon as a file lies outside them; elsewhere a ticked one asks")
+    func needsFolders() {
+        let home = URL(filePath: "/Users/someone", directoryHint: .isDirectory)
+        let entries = [entry("Developer/app/.env", "A=1\n"), entry("Developer/app/.env.local", "B=1\n")]
+        // A new Mac: no folder is allowed yet, so every file is out of reach and none is ticked.
+        let items = RestoreItem.compare(entries, home: home, reachable: [])
+        let ticked = Set(items.filter(\.isTickedAtFirst).map(\.id))
+        #expect(items.map(\.state) == [.noAccess, .noAccess])
+        #expect(ticked.isEmpty)
+        #expect(RestoreItem.needsFolders(for: items, ticked: ticked, canAllow: true))
+        #expect(!RestoreItem.needsFolders(for: items, ticked: ticked, canAllow: false))
+        #expect(RestoreItem.needsFolders(for: items, ticked: ["Developer/app/.env"], canAllow: false))
+        // With the folder allowed, nothing more is asked.
+        let developer = home.appending(path: "Developer", directoryHint: .isDirectory)
+        let reached = RestoreItem.compare(entries, home: home, reachable: [developer])
+        #expect(reached.map(\.state) == [.missing, .missing])
+        #expect(!RestoreItem.needsFolders(for: reached, ticked: [], canAllow: true))
+    }
+
     @Test("Files go back in place with their permissions and time, and a new folder leaves the Mac's files alone")
     func restoreFiles() throws {
         let base = try TemporaryFolder()

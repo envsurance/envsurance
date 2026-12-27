@@ -96,7 +96,7 @@ class Checks(RealAge):
         screen.type(self.identity)
         shown = screen.expect("Type yes to go on: ")
         self.assertNotIn(self.identity, shown)
-        self.assertIn("This replaces 1 file", shown)
+        self.assertIn("This replaces 1 file with its version from 20", shown)
         screen.type("yes")
         shown = screen.expect("Type yes, no or later: ")
         self.assertIn("~/Developer/app/.env.stashed", shown)

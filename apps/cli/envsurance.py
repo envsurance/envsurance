@@ -1365,8 +1365,9 @@ def restore_in_place(entries, moment, snapshots, identity, age, args, ask):
     missing = len(compared) - len(replaced)
     for (name, _, _, _), place, state in compared:
         print("  %-8s %s" % ("replace" if state != "missing" else "put back", place))
-    print("This replaces %s with their versions from %s, and puts back %s."
-          % (plural(len(replaced), "file"), written(moment), plural(missing, "missing file")))
+    print("This replaces %s with %s from %s, and puts back %s."
+          % (plural(len(replaced), "file"), "its version" if len(replaced) == 1 else "their versions", written(moment),
+             plural(missing, "missing file")))
     if ask and (ask("Type yes to go on: ") or "").lower() != "yes":
         print("Nothing changed.")
         return 1

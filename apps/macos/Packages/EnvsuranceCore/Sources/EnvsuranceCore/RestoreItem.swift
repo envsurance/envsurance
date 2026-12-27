@@ -39,6 +39,13 @@ public struct RestoreItem: Sendable, Hashable, Identifiable {
         self.state = state
     }
 
+    /// Whether the user has to hear that files lie outside the folders Envsurance may write to. Where those folders
+    /// can be allowed on the spot, as in setup's restore, one such file is enough: on a new Mac no folder is allowed
+    /// yet, so none of the files is ticked, and allowing their folders is the way on. Elsewhere it takes a ticked one.
+    public static func needsFolders(for items: [RestoreItem], ticked: Set<ID>, canAllow: Bool) -> Bool {
+        items.contains { $0.state == .noAccess && (canAllow || ticked.contains($0.id)) }
+    }
+
     /// Each entry with its place on a Mac with this home folder, compared with what is there. A place outside
     /// every folder in `reachable` is not looked at; with `reachable` nil, every place is.
     public static func compare(_ entries: [TarEntry], home: URL, reachable: [URL]?) -> [RestoreItem] {
