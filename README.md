@@ -5,6 +5,28 @@
 
 Envsurance keeps encrypted, dated backups of the .env files and keys on your Mac, so losing your Mac never means losing your local secrets.
 
+<a href="https://envsurance.com/#film"><img src=".github/media/film.png" width="830" alt="Save the envs, the film: a plant grows an app above the ground, and below it a shield keeps the seed. Press to watch it on envsurance.com, 65 seconds, with sound."></a>
+
+Building your first app, maybe with AI? [What is a .env file?](https://envsurance.com/help/getting-started/what-is-a-env-file) says what the file holds, how to find yours, and why GitHub has no copy of it.
+
+## See it work
+
+Three animations, drawn from the app's own screens with made up projects.
+
+**It works by itself.** Change a file, and about a minute later there's a copy. A new file in the project gets one too.
+
+<img src=".github/media/it-works-by-itself.gif" width="640" alt="A key is added to .env.local in an editor. The menu says Backed up now. A new file, .env.production, appears, and a notification says it was backed up too.">
+
+**Put it back.** Pick the backup from when it worked, put back only what changed, run your app, then say whether it was the right version.
+
+<img src=".github/media/put-it-back.gif" width="640" alt="In Backups, the backup of the evening before is opened with the key. Two changed files are ticked and put back, and Envsurance asks whether these are the versions you wanted.">
+
+**See what changed.** Turn through a file's versions like the pages of a book, with every value hidden.
+
+<img src=".github/media/see-what-changed.gif" width="640" alt="The history of .env.local as an open book, before on the left and after on the right. The pages turn back until the change that removed a key, and Restore This Version puts it back.">
+
+More of them, with the words for what each shows, are on [envsurance.com](https://envsurance.com) and in its [Help Center](https://envsurance.com/help).
+
 ## What it does
 
 - Finds the .env files, keys and other local secrets in the folders you choose. Common kinds are ready to tick, and you can add your own patterns and leave out any project, folder or file.
