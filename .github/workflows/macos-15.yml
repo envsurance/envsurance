@@ -1,0 +1,99 @@
+# .github/workflows/macos-15.yml (envsurance)
+# The app on macOS 15, the oldest system it says it runs on, which none of us has a Mac with. By hand, before a release:
+# the Actions tab, macOS 15, Run workflow. It alerts and blocks nothing.
+#
+#   release_run empty    runs the gate there: the core package's tests on macOS 15, and a build, which it then opens
+#   release_run given    opens the signed app out of the disk image of that Release run, a test or a real one, after
+#                        asking macOS whether it would let a person open it. A run keeps its files for 7 days
+#
+# Either way .github/scripts/open-app.sh opens the app as a person does and takes pictures of the screen, which the run
+# keeps for 7 days. What this can't show is a person's hand: choosing folders, a passkey, a restore. Those are tried on a
+# newer Mac, with the same code: the parts that differ by system are marked #available, and the compiler holds every
+# other call to what macOS 15 has.
+#
+# The runner is GitHub's Intel Mac with macOS 15, which GitHub keeps until November 2027. When it has none for a run,
+# .github/workflows/retry.yml puts the run back in the line.
+name: macOS 15
+run-name: ${{ inputs.release_run != '' && 'The signed app on macOS 15' || 'The gate on macOS 15' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_run:
+        description: 'The address of a Release run, to open its signed app. Empty: build one here and run the tests.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-15-${{ github.ref }}-${{ inputs.release_run }}
+  cancel-in-progress: true
+
+jobs:
+  macos-15:
+    name: macOS 15
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      # To read the files another run of this repo kept
+      actions: read
+    steps:
+      # Actions are pinned to a commit; the comment names the release that commit is. The dependency wave raises
+      # both, from what kit/base/pins.mjs lists.
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The newest Xcode 26 of this runner
+        if: inputs.release_run == ''
+        run: bash .github/scripts/select-xcode.sh
+
+      - name: Gate of the Mac app
+        if: inputs.release_run == ''
+        run: |
+          bash apps/macos/scripts/gate.sh
+          echo "APP=$PWD/apps/macos/.build/gate/xcode/Build/Products/Release/Envsurance.app" >> "$GITHUB_ENV"
+
+      - name: The signed app of that release run
+        if: inputs.release_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RUN: ${{ inputs.release_run }}
+        run: |
+          set -euo pipefail
+          # The whole address or the number in it: .../actions/runs/1234567890/job/5
+          run=${RELEASE_RUN##*/runs/}
+          run=${run%%[!0-9]*}
+          if [ -z "$run" ]; then
+            echo "::error::That is not the address of a run. Open the run in the Actions tab and copy its address."
+            exit 1
+          fi
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/files"
+          image=$(find "$RUNNER_TEMP/files" -name 'Envsurance-*.dmg' -print | head -n 1)
+          if [ -z "$image" ]; then
+            echo "::error::Run $run kept no disk image. Is it a Release run, green, and not older than 7 days?"
+            exit 1
+          fi
+          # What macOS says to a person who downloaded it and double-clicks it
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$image"
+          hdiutil attach "$image" -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image"
+          ditto "$RUNNER_TEMP/image/Envsurance.app" /Applications/Envsurance.app
+          hdiutil detach "$RUNNER_TEMP/image"
+          spctl --assess --type execute --verbose=2 /Applications/Envsurance.app
+          echo "APP=/Applications/Envsurance.app" >> "$GITHUB_ENV"
+
+      - name: Open it, and look
+        run: bash .github/scripts/open-app.sh "$APP" "$RUNNER_TEMP/pictures"
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-15-pictures
+          path: ${{ runner.temp }}/pictures/
+          if-no-files-found: ignore
+          retention-days: 7

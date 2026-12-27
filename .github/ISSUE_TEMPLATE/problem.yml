@@ -1,0 +1,61 @@
+# .github/ISSUE_TEMPLATE/problem.yml (envsurance)
+# The form for a problem. Issues are public, and this app is about secrets, so the warning comes before anything else.
+name: Something doesn't work
+description: A backup, a restore, a passkey, the command line version, or a page of envsurance.com
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everyone can read this page. Never paste your key, a .env file or a value from one**, and look at a screenshot before you add it. Names of files and made up values are enough.
+
+        If your key or a value got out, replace it first. A security problem goes [here, in private](https://github.com/envsurance/envsurance/security/advisories/new).
+  - type: dropdown
+    id: part
+    attributes:
+      label: Where is it?
+      options:
+        - The Mac app
+        - The command line version
+        - envsurance.com
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which version of Envsurance?
+      description: "In Finder, open Applications, select Envsurance and press Command + I. For the command line version: envsurance --version. For the website, leave it empty."
+      placeholder: 0.9.0
+    validations:
+      required: false
+  - type: input
+    id: system
+    attributes:
+      label: Which system?
+      description: "On a Mac: Apple menu, About This Mac, the macOS line and the chip."
+      placeholder: macOS 26.4, Apple M4
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+      description: If Envsurance or macOS showed a message, its exact words help most.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How do we make it happen again?
+      placeholder: |
+        1. Open Backups
+        2. ...
+    validations:
+      required: false
+  - type: checkboxes
+    id: clean
+    attributes:
+      label: Before you send it
+      options:
+        - label: There is no key, no .env file and no real value in what I wrote or attached.
+          required: true

@@ -15,7 +15,7 @@ name: Retry
 
 on:
   workflow_run:
-    workflows: [macOS, CodeQL, Release]
+    workflows: [macOS, macOS 15, CodeQL, Release]
     types: [completed]
 
 permissions: {}

@@ -67,6 +67,8 @@ The Mac app, for macOS 15 or later: download the disk image, `Envsurance-0.9.0.d
 brew install envsurance/tap/envsurance
 ```
 
+The first time, Homebrew asks whether to trust Envsurance, as it does for everything that isn't its own. Press `y` to go on.
+
 The command line version, on a Mac or on Linux: download `envsurance.py` from the same release, or use Homebrew, which brings age and Python with it:
 
 ```bash
@@ -77,7 +79,7 @@ Every release lists the SHA-256 of its files in `SHA256SUMS`. The app is signed 
 
 ## Status
 
-Envsurance is a public beta. Everything on this page is built: setup, with your key and its one page policy; backups that run by themselves in three timing modes and catch up after sleep; new files and projects, with notifications; restores in place or to a new folder, with a check afterwards; the history of each file; passkeys; and the command line version, with the same restore check and history. The help articles are at [envsurance.com/help](https://envsurance.com/help). Tell us what breaks or what is missing in [Issues](https://github.com/envsurance/envsurance/issues), or with the Feedback button on [envsurance.com](https://envsurance.com).
+Envsurance is a public beta. Everything on this page is built: setup, with your key and its one page policy; backups that run by themselves in three timing modes and catch up after sleep; new files and projects, with notifications; restores in place or to a new folder, with a check afterwards; the history of each file; passkeys; and the command line version, with the same restore check and history. The help articles are at [envsurance.com/help](https://envsurance.com/help). Tell us what breaks or what is missing in [Issues](https://github.com/envsurance/envsurance/issues/new/choose), or with the Feedback button on [envsurance.com](https://envsurance.com).
 
 ## Pricing
 

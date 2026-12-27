@@ -1,0 +1,16 @@
+# .github/ISSUE_TEMPLATE/idea.yml (envsurance)
+# The form for everything that is not a problem: an idea or a question.
+name: An idea or a question
+description: Something you would like Envsurance to do, or something you would like to know
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everyone can read this page. Never paste your key, a .env file or a value from one.** Many questions have an answer in the [Help Center](https://envsurance.com/help) or among the [questions and answers](https://envsurance.com/faq).
+  - type: textarea
+    id: idea
+    attributes:
+      label: What is it?
+      description: "For an idea: what were you doing when you missed it?"
+    validations:
+      required: true

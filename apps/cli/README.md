@@ -18,14 +18,14 @@ Homebrew installs it on a Mac or on Linux, with age and Python:
 brew install envsurance/tap/envsurance-cli
 ```
 
-That puts it on your `PATH` as `envsurance`. Or download `envsurance.py` from [the latest release](https://github.com/envsurance/envsurance/releases/latest), check it against the `SHA256SUMS` file beside it, and run it with `python3`.
+The first time, Homebrew asks whether to trust Envsurance. Press `y` to go on. That puts it on your `PATH` as `envsurance`. Or download `envsurance.py` from [the latest release](https://github.com/envsurance/envsurance/releases/latest), check it against the `SHA256SUMS` file beside it, and run it with `python3`.
 
 ## Make a key
 
-Envsurance uses post quantum keys only. If you set up the Mac app, use the key you saved then. Otherwise make one:
+Envsurance uses post quantum keys only. If you set up the Mac app, use the key you saved then. Otherwise make one. age 1.3 makes a post quantum key only when asked, with `-pq`; later versions always do:
 
 ```bash
-age-keygen
+age-keygen -pq
 ```
 
 Keep the line that starts with `AGE-SECRET-KEY-PQ-1` in your password manager. The line `# public key: age1pq1...` holds the public half, which can only encrypt: backups need that one alone.

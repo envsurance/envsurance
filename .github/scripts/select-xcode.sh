@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # .github/scripts/select-xcode.sh (envsurance)
-# Switches one of GitHub's macOS 26 runners to the newest Xcode 26 it holds, and prints what the job then builds
-# with. .github/workflows/macos.yml, codeql.yml and release.yml run it on the runner macos-26-intel, which holds
-# several.
+# Switches one of GitHub's Mac runners to the newest Xcode 26 it holds, and prints what the job then builds with.
+# .github/workflows/macos.yml, codeql.yml and release.yml run it on the runner macos-26-intel, and macos-15.yml on
+# macos-15-intel. Each holds several.
 #
 #   bash .github/scripts/select-xcode.sh
 #

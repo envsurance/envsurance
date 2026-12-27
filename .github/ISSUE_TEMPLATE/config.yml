@@ -1,0 +1,11 @@
+# .github/ISSUE_TEMPLATE/config.yml (envsurance)
+# What stands beside the two forms on github.com/envsurance/envsurance/issues/new/choose. No blank issue: both forms
+# begin with the warning about keys.
+blank_issues_enabled: false
+contact_links:
+  - name: A security problem
+    url: https://github.com/envsurance/envsurance/security/advisories/new
+    about: Report it in private, so it can be fixed before anyone can use it.
+  - name: Help Center
+    url: https://envsurance.com/help
+    about: How to set up, restore, use passkeys and open a backup without the app.
