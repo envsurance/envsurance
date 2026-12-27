@@ -24,7 +24,7 @@ Every pull request gets two checks:
 - "typecheck, lint, test" runs on Linux in about a minute: the command line version's gate, and all of the Mac app that can be checked without a Mac. A pull request can merge once it is green, and it is merged as one squashed commit.
 - "Mac app gate" runs the gate above on one of GitHub's Macs, then checks the built app's icon and runs the command line version's gate there. It doesn't block a merge, because GitHub can be short of Macs. So run the gate on your own Mac before you open a pull request that touches the app.
 
-A release passes the whole gate once more before it is signed.
+A release passes the whole gate once more before it is signed. Before one, a maintainer also runs the workflow "macOS 15", which runs the gate on the oldest macOS the app supports, or opens the signed app there and takes pictures of what it shows.
 
 Passkeys need a copy of the app signed with the team's identity and a provisioning profile, which a build of your own can't carry: in it, the Passkeys section says so and everything else works. Maintainers test passkeys with `apps/macos/scripts/install-test-copy.sh`.
 
