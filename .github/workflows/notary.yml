@@ -1,0 +1,50 @@
+# .github/workflows/notary.yml (envsurance)
+# Shows what Apple's notary service says of the files this team has sent, the newest first: Accepted, Invalid, or In
+# Progress while Apple has not answered. It builds, signs and sends nothing. Run it by hand when Release stopped because
+# Apple had not answered yet: Actions, Notary, Run workflow, on main. The first files of a new developer team can wait
+# for a day or more. Once one of them is Accepted, run Release again: later files take minutes.
+#
+# It uses the App Store Connect key of the repo's environment "release", which only main may use. The step writes the key
+# into a file only its own account can read, and removes that file when it ends.
+name: Notary
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notary
+  cancel-in-progress: true
+
+jobs:
+  history:
+    name: Apple's answers
+    runs-on: macos-26-intel
+    environment: release
+    timeout-minutes: 15
+    steps:
+      # Pinned to a commit; the comment names the release that commit is.
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Ask Apple
+        env:
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/notary.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          case "$NOTARY_KEY_P8" in
+            *'BEGIN PRIVATE KEY'*) printf '%s\n' "$NOTARY_KEY_P8" > "$key" ;;
+            *) printf '%s' "$NOTARY_KEY_P8" | base64 --decode > "$key" ;;
+          esac
+          xcrun notarytool history --key "$key" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" \
+            --output-format json > "$RUNNER_TEMP/history.json"
+          python3 .github/scripts/notary-history.py "$RUNNER_TEMP/history.json" | tee -a "$GITHUB_STEP_SUMMARY"
