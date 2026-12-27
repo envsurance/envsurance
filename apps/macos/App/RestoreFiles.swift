@@ -43,7 +43,7 @@ struct RestoreFiles: View {
                 )
             }
             .listStyle(.bordered)
-            if outsideCount > 0 {
+            if RestoreItem.needsFolders(for: opened.items, ticked: restore.ticked, canAllow: allowFolders != nil) {
                 outsideNote
             }
             if opened.items.contains(where: { $0.state == .changed }) {
@@ -137,14 +137,19 @@ struct RestoreFiles: View {
         }
         if counts.missing == 0 {
             return Text("""
-                This replaces ^[\(counts.replaced) file](inflect: true) on this Mac with their versions from \
+                This replaces ^[\(counts.replaced) file](inflect: true) on this Mac with \(versions) from \
                 \(date, format: style). \(savedFirst)
                 """)
         }
         return Text("""
-            This replaces ^[\(counts.replaced) file](inflect: true) on this Mac with their versions from \
+            This replaces ^[\(counts.replaced) file](inflect: true) on this Mac with \(versions) from \
             \(date, format: style), and puts back ^[\(counts.missing) missing file](inflect: true). \(savedFirst)
             """)
+    }
+
+    /// What a restore puts in place of the files it replaces, in words that agree with how many they are.
+    private var versions: Text {
+        restore.putBackCounts.replaced == 1 ? Text("its version") : Text("their versions")
     }
 
     /// What happens to the files that are replaced, before they are.

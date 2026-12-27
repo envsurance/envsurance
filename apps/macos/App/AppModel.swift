@@ -40,6 +40,8 @@ final class AppModel {
     @ObservationIgnored private var changeFilter: ChangeFilter?
     /// When a file that matters last changed, as the watcher saw it. The menu shows it until its check starts.
     private(set) var lastChange: Date?
+    /// When the app started its work. The watcher sees nothing of what changed before that.
+    @ObservationIgnored private var openedAt: Date?
     /// When a check that failed is tried again, or nil after a check that went well.
     @ObservationIgnored private var retryAt: Date?
     /// Set when a check is wanted as soon as the running one ends.
@@ -135,6 +137,7 @@ final class AppModel {
             return
         }
         started = true
+        openedAt = Date()
         if settings.history.isEmpty, let last = settings.lastBackup {
             // Settings from before the history existed: the last snapshot starts it.
             update { $0.remember(last) }
@@ -240,7 +243,12 @@ final class AppModel {
         }
         let date = Date()
         let isRetry = retryAt.map { date >= $0 } ?? false
-        let isDue = settings.schedule.isDue(now: date, lastCheck: settings.lastCheck, lastChange: lastChange)
+        let isDue = settings.schedule.isDue(
+            now: date,
+            lastCheck: settings.lastCheck,
+            lastChange: lastChange,
+            opened: openedAt
+        )
         guard checkRequested || isRetry || isDue else {
             return
         }
@@ -259,6 +267,9 @@ final class AppModel {
         }
         if isChangeWaiting {
             return "a change to a file a backup saves"
+        }
+        if let openedAt, openedAt > settings.lastCheck ?? .distantPast, settings.schedule.mode == .whenFilesChange {
+            return "the first look after Envsurance opened"
         }
         return "the schedule"
     }
