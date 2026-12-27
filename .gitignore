@@ -20,6 +20,9 @@ DerivedData/
 __pycache__/
 *.pyc
 
+# what the Supabase CLI leaves behind when a script asks it something in this folder: this repo has no database
+supabase/
+
 # secrets never belong in this repo
 .env
 .env.*

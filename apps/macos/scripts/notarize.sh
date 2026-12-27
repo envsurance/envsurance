@@ -10,8 +10,11 @@
 #   KEYCHAIN  the keychain that holds the profile
 #
 # Waits up to 45 minutes for Apple's answer. When Apple does not accept the file, prints Apple's log of
-# why and fails. After stapling, checks the ticket with stapler validate, then with spctl: an app has to be
-# accepted to run, and a disk image to open, both as Notarized Developer ID.
+# why and fails. When the wait ends without an answer, it fails too and says that instead: the file stays in Apple's
+# line, and there is nothing to correct in it. That is common for the first files of a new developer team, which
+# can wait for a day or more, and .github/workflows/notary.yml shows when Apple has answered.
+# After stapling, checks the ticket with stapler validate, then with spctl: an app has to be accepted to run, and a
+# disk image to open, both as Notarized Developer ID.
 #
 # .github/workflows/release.yml runs it twice: on the app, then on the disk image that holds it.
 # Writes only the ticket into PATH, and a zip into a temporary folder it removes.
@@ -50,6 +53,25 @@ xcrun notarytool submit "$upload" --keychain-profile "$profile" --keychain "$key
 id=$(plutil -extract id raw -o - "$WORK/result.json" 2> /dev/null) || id=
 status=$(plutil -extract status raw -o - "$WORK/result.json" 2> /dev/null) || status=
 
+# No answer yet, or the wait broke off: ask once more what Apple says of this submission now.
+case "$status" in
+  Accepted | Invalid | Rejected) ;;
+  *)
+    if [ -n "$id" ] &&
+      xcrun notarytool info "$id" --keychain-profile "$profile" --keychain "$keychain" --output-format json \
+        > "$WORK/info.json" 2>> "$WORK/submit.txt"; then
+      status=$(plutil -extract status raw -o - "$WORK/info.json" 2> /dev/null) || status=
+    fi
+    ;;
+esac
+
+if [ "$status" = 'In Progress' ]; then
+  waiting="Apple has not answered yet for $name (submission $id). Nothing has to be corrected in it. The first files of"
+  waiting="$waiting a new developer team can wait for a day or more. Run Notary under Actions to see Apple's answers, and"
+  waiting="$waiting run Release again once one of them says Accepted."
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then printf '::error title=Apple has not answered yet::%s\n' "$waiting"; fi
+  die "$waiting"
+fi
 if [ "$status" != Accepted ]; then
   cat "$WORK/submit.txt" >&2
   if [ -n "$id" ] &&
