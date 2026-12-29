@@ -4,19 +4,24 @@ import EnvsuranceCore
 import Observation
 import SwiftUI
 
-/// The app's own windows, setup and Backups, which open from the menu, from a notification, and when the app is
-/// opened again from Finder, Spotlight or the Dock. It also puts Envsurance in the Dock and the app switcher
-/// while any of the app's windows is open, and takes it out when the last one closes: a menu bar app the user is
-/// working in is easy to get back to, and one at rest stays out of the way.
+/// The app's windows: setup until it has finished, and from then on one window for everything, with Backups and the
+/// settings as its panes. The menu, a notification, and opening the app again from Finder, Spotlight or the Dock all
+/// lead to that one. It also puts Envsurance in the Dock and the app switcher while a window is open, and takes it out
+/// when the last one closes: a menu bar app the user is working in is easy to get back to, and one at rest stays out of
+/// the way.
 @Observable
 final class WindowRouter {
-    /// The restore of the Backups window. What it opened is let go when the window closes.
+    /// The pane the window shows. It stays the same while the window is closed, for the next look at the settings.
+    private(set) var pane: MainPane = .backups
+    /// The restore under Backups. What it opened is let go when the window closes.
     let restore: RestoreModel
-    /// The history of files in the Backups window. What it opened is let go when the window closes.
+    /// The history of files under Backups. What it opened is let go when the window closes.
     let history = HistoryModel()
     private let model: AppModel
     @ObservationIgnored private var setupWindow: NSWindow?
-    @ObservationIgnored private var backupsWindow: NSWindow?
+    @ObservationIgnored private var mainWindow: NSWindow?
+    /// The row of panes on the window. macOS doesn't keep it: a toolbar only points to what fills it.
+    @ObservationIgnored private var paneToolbar: PaneToolbar?
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
 
     init(model: AppModel) {
@@ -82,20 +87,22 @@ final class WindowRouter {
         setupWindow?.close()
     }
 
+    /// Shows the window as the user left it, or at Backups when it was closed.
+    func showMain() {
+        guard let mainWindow else {
+            showBackups()
+            return
+        }
+        present(mainWindow)
+    }
+
+    /// Shows the settings: the pane of them the user saw last, or the first.
+    func showSettings() {
+        show(pane == .backups ? .folders : pane)
+    }
+
     /// Shows Backups, with the snapshot `id` chosen when one is given (`SnapshotFile.id`).
     func showBackups(selecting id: SnapshotFile.ID? = nil) {
-        let window = backupsWindow ?? makeWindow(
-            BackupsWindowContent(model: model, windows: self, restore: restore, history: history),
-            title: "Envsurance Backups",
-            resizable: true
-        )
-        if backupsWindow == nil {
-            // Room for the two pages of a file's history. The size the user gave it last takes over from this one.
-            window.setContentSize(NSSize(width: 1080, height: 680))
-            window.center()
-            window.setFrameAutosaveName("Backups")
-        }
-        backupsWindow = window
         if let places = model.restorePlaces {
             restore.load(places: places, selecting: id)
         }
@@ -103,13 +110,45 @@ final class WindowRouter {
             // A backup was asked for: the list by date shows it.
             history.isShown = false
         }
+        show(.backups)
+    }
+
+    /// Shows the window at `wanted`, or setup until it has finished. While a sheet over the window asks the user
+    /// something, the pane under it stays.
+    private func show(_ wanted: MainPane) {
+        guard !model.needsSetup else {
+            showSetup()
+            return
+        }
+        let window = mainWindow ?? makeMainWindow()
+        mainWindow = window
+        if window.attachedSheet == nil {
+            pane = wanted
+        }
+        paneToolbar?.mark(pane)
         present(window)
+    }
+
+    private func makeMainWindow() -> NSWindow {
+        let window = makeWindow(MainWindowContent(model: model, windows: self), title: "Envsurance", resizable: true)
+        let row = PaneToolbar { [weak self] pane in
+            self?.show(pane)
+        }
+        row.attach(to: window)
+        paneToolbar = row
+        // Room for the two pages of a file's history. The size the user gave the window last takes over from this one.
+        window.setContentSize(NSSize(width: 1080, height: 680))
+        window.center()
+        window.setFrameAutosaveName("Main")
+        return window
     }
 
     private func makeWindow<Content: View>(_ content: Content, title: LocalizedStringResource, resizable: Bool)
         -> NSWindow {
         let controller = NSHostingController(rootView: content)
         controller.sizingOptions = resizable ? [.minSize] : [.minSize, .maxSize]
+        // The title and the toolbar are this class's: left to itself, SwiftUI would put its own there.
+        controller.sceneBridgingOptions = []
         let window = NSWindow(contentViewController: controller)
         window.title = String(localized: title)
         var style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable]
@@ -129,11 +168,12 @@ final class WindowRouter {
     }
 
     private func windowWillClose(_ window: NSWindow?) {
-        if let window, window === backupsWindow {
+        if let window, window === mainWindow {
             restore.close()
             history.close()
             history.isShown = false
-            backupsWindow = nil
+            mainWindow = nil
+            paneToolbar = nil
         }
         if let window, window === setupWindow {
             setupWindow = nil

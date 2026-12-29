@@ -93,7 +93,7 @@ struct BackupRunnerTests {
         let opened = setup.base.url.appending(path: "opened.tar.gz", directoryHint: .notDirectory)
         try await tool.decrypt(snapshot, identityFile: identity, into: opened)
         let out = try setup.base.folder("Restored")
-        let extract = try Shell.run(
+        let extract = try await Shell.run(
             "/usr/bin/tar",
             ["-xzf", opened.path(percentEncoded: false), "-C", out.path(percentEncoded: false)]
         )
@@ -107,7 +107,7 @@ struct BackupRunnerTests {
             let file = out.appending(path: path, directoryHint: .notDirectory)
             #expect(try String(contentsOf: file, encoding: .utf8) == text, "\(path)")
         }
-        let listing = try Shell.run("/usr/bin/tar", ["-tzf", opened.path(percentEncoded: false)])
+        let listing = try await Shell.run("/usr/bin/tar", ["-tzf", opened.path(percentEncoded: false)])
         #expect(Set(listing.text.split(separator: "\n").map(String.init)) == Set(restored.keys))
     }
 
@@ -136,6 +136,34 @@ struct BackupRunnerTests {
         let fourth = try #require(saved(fourthOutcome))
         #expect(fourth.record.fingerprint != first.record.fingerprint)
         #expect(try setup.snapshotNames().count == 2)
+    }
+
+    @Test("After a reset, unchanged files make a snapshot only the new key opens, and the old key opens the old one")
+    func newKey() async throws {
+        try #require(TestPaths.ageIsBuilt, TestPaths.ageMissing)
+        let setup = try await setUp()
+        defer { setup.base.remove() }
+        let runner = BackupRunner(age: tool)
+        let before = try await runner.run(setup.request(date: date))
+        let old = try #require(saved(before)).record
+        let key = try await tool.generateKey()
+        var request = setup.request(date: date + 1)
+        request.recipient = key.recipient
+        let after = try await runner.run(request)
+        let new = try #require(saved(after)).record
+        #expect(new.fingerprint == old.fingerprint)
+
+        let opener = SnapshotOpener(age: tool)
+        let files = [old, new].map { setup.snapshots.appending(path: $0.fileName, directoryHint: .notDirectory) }
+        let fromOld = try await opener.entries(of: files[0], identity: setup.key.identity)
+        let fromNew = try await opener.entries(of: files[1], identity: key.identity)
+        #expect(fromOld == fromNew)
+        await #expect(throws: AgeError.wrongKey) {
+            try await opener.entries(of: files[0], identity: key.identity)
+        }
+        await #expect(throws: AgeError.wrongKey) {
+            try await opener.entries(of: files[1], identity: setup.key.identity)
+        }
     }
 
     @Test("What the user left out stays out")

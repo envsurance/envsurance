@@ -2,12 +2,14 @@
 import EnvsuranceCore
 import SwiftUI
 
-/// The passkeys of the user's key, in setup's key step and in the Key tab of Settings: what a passkey does, the ones
-/// added, and the button that adds one. Removing asks first.
+/// The passkeys of the user's key, in setup's key step, under Key in Settings and at the end of Reset Key: what a
+/// passkey does, the ones added, and the button that adds one. Removing asks first.
 struct PasskeysPanel: View {
     let shelf: PasskeyShelf
     /// Why a passkey can't be added here, or nil when one can.
     let blocked: LocalizedStringResource?
+    /// Whether the button that adds one shows. It steps aside while the caller asks for the key.
+    var offersAdd = true
     let add: () -> Void
     let remove: (KeySlot) -> Void
 
@@ -36,9 +38,10 @@ struct PasskeysPanel: View {
                     Image(systemName: "info.circle")
                 }
                 .foregroundStyle(.secondary)
-            } else {
+            } else if offersAdd {
                 HStack(spacing: 12) {
                     Button("Add Passkey…", action: add)
+                        .mainButton()
                         .disabled(shelf.isWorking)
                     if shelf.isWorking {
                         ProgressView()
@@ -55,6 +58,12 @@ struct PasskeysPanel: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if shelf.others > 0 {
+                Text("Also in your backup folder: ^[\(shelf.others) passkey](inflect: true) for another key's backups.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if shelf.unreadable > 0 {
                 Text("^[\(shelf.unreadable) passkey file](inflect: true) in your backup folder couldn't be read.")
                     .font(.callout)

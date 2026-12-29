@@ -1,23 +1,20 @@
 // apps/macos/App/StartupSwitches.swift (envsurance)
-import OSLog
+import EnvsuranceCore
 import SwiftUI
 
 /// The switches of the last setup step and of Settings: open at login, new files and projects, and failed backups.
 struct StartupSwitches: View {
     @Environment(AppModel.self) private var model
-    @State private var opensAtLogin = LoginItem.isOn
-    /// What macOS said about the login item.
-    @State private var note: LocalizedStringResource?
-    /// Whether the user can switch the login item in System Settings themselves.
-    @State private var pointsToLoginItems = false
-    private let logger = Logger(subsystem: "com.envsurance.app", category: "login")
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Toggle(
                 "Open Envsurance when I log in",
-                isOn: Binding(get: { opensAtLogin }, set: { on in setOpensAtLogin(on) })
+                isOn: Binding(get: { model.loginItem.state == .on }, set: { on in model.loginItem.set(on) })
             )
+            if let advice = model.loginItem.advice {
+                loginItemAdvice(advice)
+            }
             Toggle(
                 "Tell me about new files and projects",
                 isOn: Binding(
@@ -48,19 +45,11 @@ struct StartupSwitches: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if let note {
-                Text(note)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if pointsToLoginItems {
-                Button("Open Login Items") {
-                    LoginItem.openSettings()
-                }
-            }
         }
         .toggleStyle(.switch)
+        .onAppear {
+            model.loginItem.refresh()
+        }
         .task {
             await model.announcer.refresh()
         }
@@ -75,28 +64,35 @@ struct StartupSwitches: View {
         }
     }
 
-    private func setOpensAtLogin(_ on: Bool) {
-        do {
-            try LoginItem.set(on)
-            pointsToLoginItems = LoginItem.needsApproval
-            note = LoginItem.needsApproval
-                ? "Allow Envsurance in System Settings, under General, then Login Items."
-                : nil
-        } catch {
-            let failure = error as NSError
-            logger.error(
-                "The login item did not change: \(failure.domain, privacy: .public) \(failure.code, privacy: .public)"
-            )
-            pointsToLoginItems = true
-            if LoginItem.needsApproval {
-                note = "macOS is waiting for you to allow Envsurance in System Settings, under General, Login Items."
-            } else {
-                note = """
-                    macOS didn't change the login item: \(failure.localizedDescription) If Login Items lists \
-                    Envsurance, switch it there.
-                    """
+    /// What the user does next about opening at login, with the button that leads there.
+    private func loginItemAdvice(_ advice: LoginItemAdvice) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(words(for: advice))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Open Login Items") {
+                LoginItem.openSettings()
             }
+            .mainButton()
         }
-        opensAtLogin = LoginItem.isOn
+        .padding(.bottom, 6)
+    }
+
+    private func words(for advice: LoginItemAdvice) -> LocalizedStringResource {
+        switch advice {
+        case .allow:
+            return "Envsurance is switched off in System Settings. Switch it on there, under General, then Login Items."
+        case .notLetIn:
+            return """
+                macOS didn't let this copy of Envsurance change its login item. If Open at Login in System Settings \
+                lists Envsurance, it opens when you log in already. To switch it from here, remove it there with the \
+                minus button, then switch it on here again.
+                """
+        case .refused(let reason?):
+            return "macOS didn't change the login item. It says: \(reason)"
+        case .refused(nil):
+            return "macOS didn't change the login item. Look under Open at Login in System Settings."
+        }
     }
 }

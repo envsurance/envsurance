@@ -44,7 +44,7 @@ struct WelcomeStep: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     Button("Get Started", action: start)
-                        .buttonStyle(.borderedProminent)
+                        .mainButton()
                         .keyboardShortcut(.defaultAction)
                     Button("Restore from a Backup…", action: restore)
                 }

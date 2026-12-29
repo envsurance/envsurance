@@ -58,7 +58,7 @@ struct AllSetStep: View {
             HStack {
                 Spacer()
                 Button("Finish", action: finish)
-                    .buttonStyle(.borderedProminent)
+                    .mainButton()
                     .controlSize(.large)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!setup.firstBackupSaved)

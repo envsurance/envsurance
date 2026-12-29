@@ -6,9 +6,9 @@ import Observation
 import OSLog
 import SwiftUI
 
-/// One restore, from choosing a backup to putting its files back. The Backups window, the Backups tab of
-/// Settings and setup's restore each hold one. The key lives only while a backup is being opened, and the files
-/// a backup holds live only in memory, until the restore is done or its window closes.
+/// One restore, from choosing a backup to putting its files back. Envsurance's window and setup's restore each hold
+/// one. The key lives only while a backup is being opened, and the files a backup holds live only in memory, until the
+/// restore is done or its window closes.
 @Observable
 final class RestoreModel {
     /// Where a restore reads backups and writes files.
@@ -19,7 +19,8 @@ final class RestoreModel {
         var macFolderName: String
         /// The folders files may go back into: the watched folders, or the ones allowed during setup.
         var folders: [PickedFolder]
-        /// The public half of the key, for that snapshot. Taken from the key that opens a backup when unknown.
+        /// The public half of the key this Mac's backups use now, for that snapshot. Taken from the key that opens a
+        /// backup when unknown.
         var recipient: String?
 
         /// This Mac's folder of snapshots, once `access` has opened the backup folder.
@@ -56,15 +57,19 @@ final class RestoreModel {
         case copied(files: Int, folder: URL)
     }
 
-    /// A backup that is open: its files, how each compares with this Mac, and the key's public half.
+    /// A backup that is open: its files, and how each compares with this Mac.
     struct Opened {
         let snapshot: SnapshotFile
         let items: [RestoreItem]
+        /// The public half of the key the files a restore replaces are saved with: the one this Mac's backups use now,
+        /// never an earlier one that opened this backup.
         let recipient: String
     }
 
     private(set) var places: Places?
     private(set) var snapshots: [SnapshotFile] = []
+    /// The passkeys' slots in the backup folder, of every key.
+    private(set) var slots: [KeySlot] = []
     private(set) var listProblem: LocalizedStringResource?
     /// The chosen backup.
     var selectedID: SnapshotFile.ID?
@@ -121,12 +126,13 @@ final class RestoreModel {
                 throw AppProblem.folderGone(places.backupFolder.path)
             }
             snapshots = try SnapshotFile.list(in: picked)
-            prompt.slots = KeySlotStore.list(in: picked).slots
+            slots = KeySlotStore.list(in: picked).slots
         } catch {
             snapshots = []
-            prompt.slots = []
+            slots = []
             listProblem = ErrorText.of(error)
         }
+        prompt.slots = slotsForChoice
         if let id, id != selectedID, snapshots.contains(where: { $0.id == id }) {
             selectedID = id
             choiceChanged()
@@ -143,7 +149,17 @@ final class RestoreModel {
     /// Lets go of what was opened when the user chooses another backup.
     func choiceChanged() {
         forget()
+        prompt.slots = slotsForChoice
         stage = selectedID == nil ? .choose : .locked
+    }
+
+    /// The slots that can open the chosen backup: the ones of the key it was saved with, where this Mac knows which
+    /// that is, and every slot otherwise.
+    private var slotsForChoice: [KeySlot] {
+        guard let selected, let name = model.settings.keyName(for: selected) else {
+            return slots
+        }
+        return slots.filter { KeySlot.suggestedName(recipient: $0.recipient) == name }
     }
 
     /// Back to the list, after a restore or when the window closes: the key and the opened files are let go.
@@ -207,8 +223,8 @@ final class RestoreModel {
             defer { access.close() }
             let entries = try await SnapshotOpener(age: tool).entries(of: snapshot.url, identity: identity)
             let recipient: String
-            if let known = places.recipient {
-                recipient = known
+            if let current = places.recipient {
+                recipient = current
             } else {
                 recipient = try await tool.recipient(forPasted: identity)
             }
@@ -227,11 +243,13 @@ final class RestoreModel {
     }
 
     /// Takes one version of a file from the history the user opened, as if its backup had just been opened with only
-    /// that file in it, so it goes back the way every restore does. `recipient` is the public half of the key.
-    func take(_ version: FileVersion, recipient: String) {
+    /// that file in it, so it goes back the way every restore does. `opener` is the public half of the key that opened
+    /// the history, which saves the file it replaces only when this Mac has no key of its own yet.
+    func take(_ version: FileVersion, openedWith opener: String) {
         guard let places else {
             return
         }
+        let recipient = places.recipient ?? opener
         forget()
         selectedID = version.snapshot.id
         do {

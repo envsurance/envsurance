@@ -37,20 +37,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Looks whether macOS lets the app notify the user, which they may just have changed in System Settings.
+    /// Looks whether macOS opens the app at login and lets it notify the user, which they may just have changed in
+    /// System Settings.
     func applicationDidBecomeActive(_ notification: Notification) {
+        model.loginItem.refresh()
         Task {
             await model.announcer.refresh()
         }
     }
 
-    /// Opening the app again, from Finder, Spotlight or the Dock, shows Backups, or setup until it has finished.
+    /// Opening the app again, from Finder, Spotlight or the Dock, shows its window, or setup until it has finished.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if model.needsSetup {
-            windows.showSetup()
-        } else {
-            windows.showBackups()
-        }
+        windows.showMain()
         return false
     }
 

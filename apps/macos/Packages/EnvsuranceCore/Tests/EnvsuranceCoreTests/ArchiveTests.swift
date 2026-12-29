@@ -28,16 +28,16 @@ struct ArchiveTests {
     }
 
     @Test("tar lists and extracts every entry, with its name, contents, permissions and time")
-    func tarReadsTheArchive() throws {
+    func tarReadsTheArchive() async throws {
         let base = try TemporaryFolder()
         defer { base.remove() }
         let archive = try base.write(TarArchive.make(entries), to: "snapshot.tar")
-        let listing = try Shell.run("/usr/bin/tar", ["-tf", archive.path(percentEncoded: false)])
+        let listing = try await Shell.run("/usr/bin/tar", ["-tf", archive.path(percentEncoded: false)])
         #expect(listing.status == 0, "\(listing.errors)")
         #expect(Set(listing.text.split(separator: "\n").map(String.init)) == Set(entries.map(\.name)))
 
         let out = try base.folder("out")
-        let extract = try Shell.run(
+        let extract = try await Shell.run(
             "/usr/bin/tar",
             ["-xpf", archive.path(percentEncoded: false), "-C", out.path(percentEncoded: false)]
         )
@@ -68,28 +68,28 @@ struct ArchiveTests {
     }
 
     @Test("gzip checks the compressed archive, and it opens to exactly the archive")
-    func gzipReadsTheCompression() throws {
+    func gzipReadsTheCompression() async throws {
         let base = try TemporaryFolder()
         defer { base.remove() }
         let archive = TarArchive.make(entries)
         let compressed = try base.write(Gzip.compress(archive), to: "snapshot.tar.gz")
-        let check = try Shell.run("/usr/bin/gzip", ["-t", compressed.path(percentEncoded: false)])
+        let check = try await Shell.run("/usr/bin/gzip", ["-t", compressed.path(percentEncoded: false)])
         #expect(check.status == 0, "\(check.errors)")
-        let opened = try Shell.run("/usr/bin/gzip", ["-dc", compressed.path(percentEncoded: false)])
+        let opened = try await Shell.run("/usr/bin/gzip", ["-dc", compressed.path(percentEncoded: false)])
         #expect(opened.output == archive)
-        let listing = try Shell.run("/usr/bin/tar", ["-tzf", compressed.path(percentEncoded: false)])
+        let listing = try await Shell.run("/usr/bin/tar", ["-tzf", compressed.path(percentEncoded: false)])
         #expect(listing.status == 0, "\(listing.errors)")
     }
 
     @Test("Data that does not compress, and no data at all, still make valid gzip")
-    func gzipEdges() throws {
+    func gzipEdges() async throws {
         let base = try TemporaryFolder()
         defer { base.remove() }
         var generator = SystemRandomNumberGenerator()
         let noise = Data((0..<2_000_000).map { _ in UInt8.random(in: 0...255, using: &generator) })
         for (name, data) in [("noise.gz", noise), ("empty.gz", Data())] {
             let file = try base.write(Gzip.compress(data), to: name)
-            let opened = try Shell.run("/usr/bin/gzip", ["-dc", file.path(percentEncoded: false)])
+            let opened = try await Shell.run("/usr/bin/gzip", ["-dc", file.path(percentEncoded: false)])
             #expect(opened.status == 0, "\(name): \(opened.errors)")
             #expect(opened.output == data, "\(name)")
         }

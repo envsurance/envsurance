@@ -43,6 +43,8 @@ enum ErrorText {
             return "Choose where backups go, under Where and when."
         case .noKey:
             return "Envsurance has no key yet. Finish setup first."
+        case .backupRunning:
+            return "A backup is running. Try again when it has finished."
         case .folderGone(let path):
             return "Envsurance can't find \(Home.display(path)) any more. Add it again."
         case .folderNotKept(let path):
@@ -104,7 +106,10 @@ enum ErrorText {
         case .invalidKey:
             return "That isn't a key Envsurance can use. Check that you copied the whole key."
         case .wrongKey:
-            return "That key doesn't open this backup. Use the key you saved when you set up the Mac that made it."
+            return """
+                That key doesn't open this backup. It opens with the key its Mac used when it was saved, so a backup \
+                from before a reset takes the key from before.
+                """
         }
     }
 
@@ -126,7 +131,7 @@ enum ErrorText {
         case .noSlot:
             return "That passkey has no slot in this backup folder. Use another passkey or your key."
         case .otherKey:
-            return "That key isn't the one this Mac's backups use. Paste the key you saved for them."
+            return "That key isn't the one this Mac's backups use now. Paste the one you saved last."
         }
     }
 

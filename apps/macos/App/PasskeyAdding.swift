@@ -6,7 +6,7 @@ import SwiftUI
 
 /// The passkeys' slots in a backup folder, read, added and removed through the folder's bookmark. Adding makes the
 /// passkey, seals the key into a slot with the secret a sign-in with it gave, checks that the slot opens with that
-/// secret, and only then saves it. Setup's key step and the Key tab of Settings both add through here.
+/// secret, and only then saves it. Setup's key step, Key in Settings and Reset Key all add through here.
 enum PasskeyAdding {
     /// Adds a passkey for `identity`, the key whose public half is `recipient`, and saves its slot in
     /// `backupFolder`. Returns the slot.

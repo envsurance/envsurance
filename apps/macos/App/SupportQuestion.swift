@@ -23,7 +23,7 @@ struct SupportQuestion: View {
                     Button("Support Envsurance") {
                         openURL(Links.support)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .mainButton()
                     Button("Report a Problem") {
                         openURL(Links.newIssue)
                     }

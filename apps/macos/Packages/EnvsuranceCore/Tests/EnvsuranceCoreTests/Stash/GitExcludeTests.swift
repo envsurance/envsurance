@@ -7,8 +7,8 @@ import Testing
 /// Stashed copies stay out of Git through each repository's private list, which Git itself then reads.
 @Suite("Stashed copies and Git")
 struct GitExcludeTests {
-    static func git(_ arguments: [String], in folder: URL) throws -> Shell.Result {
-        try Shell.run("/usr/bin/git", ["-C", folder.path(percentEncoded: false)] + arguments)
+    static func git(_ arguments: [String], in folder: URL) async throws -> Shell.Result {
+        try await Shell.run("/usr/bin/git", ["-C", folder.path(percentEncoded: false)] + arguments)
     }
 
     static func text(_ file: URL) throws -> String {
@@ -16,21 +16,26 @@ struct GitExcludeTests {
     }
 
     @Test("Git ignores the copies in a repository whose own rules don't name them, and the list is changed once")
-    func ignored() throws {
+    func ignored() async throws {
         let base = try TemporaryFolder()
         defer { base.remove() }
         let repository = try base.folder("Developer/app")
-        #expect(try Self.git(["init", "--quiet"], in: repository).status == 0)
+        let made = try await Self.git(["init", "--quiet"], in: repository)
+        try #require(made.status == 0, "\(made.errors)")
         try base.write(["Developer/app/.gitignore": ".env.local\n", "Developer/app/web/.env.local.stashed": "B=1\n"])
         let copy = repository.appending(path: "web/.env.local.stashed", directoryHint: .notDirectory)
-        #expect(try Self.git(["status", "--porcelain"], in: repository).text.contains("web/"))
+        let before = try await Self.git(["status", "--porcelain"], in: repository)
+        #expect(before.text.contains("web/"))
         let root = base.url.appending(path: "Developer", directoryHint: .isDirectory)
         #expect(GitExclude.hide([copy], within: [root]).isEmpty)
-        #expect(try !Self.git(["status", "--porcelain"], in: repository).text.contains("web/"))
+        let after = try await Self.git(["status", "--porcelain"], in: repository)
+        #expect(!after.text.contains("web/"))
         for name in ["web/.env.stashed", "web/.env.stashed-2"] {
-            #expect(try Self.git(["check-ignore", "--quiet", name], in: repository).status == 0)
+            let copied = try await Self.git(["check-ignore", "--quiet", name], in: repository)
+            #expect(copied.status == 0, "\(name)")
         }
-        #expect(try Self.git(["check-ignore", "--quiet", "web/.env"], in: repository).status == 1)
+        let own = try await Self.git(["check-ignore", "--quiet", "web/.env"], in: repository)
+        #expect(own.status == 1)
         let list = repository.appending(path: ".git/info/exclude")
         let once = try Self.text(list)
         #expect(GitExclude.hide([copy], within: [root]).isEmpty)

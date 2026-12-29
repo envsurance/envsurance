@@ -6,6 +6,8 @@ nonisolated enum AppProblem: Error {
     case noDestination
     /// Setup has not confirmed a key.
     case noKey
+    /// A backup is running, so the key can't change now.
+    case backupRunning
     /// A folder's bookmark no longer finds it. Holds the path it had.
     case folderGone(String)
     /// macOS refused a bookmark for a folder the user picked. Holds its path.

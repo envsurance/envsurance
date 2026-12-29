@@ -2,10 +2,12 @@
 import EnvsuranceCore
 import SwiftUI
 
-/// Step 2: the folders to look in, picked in the open panel or dropped on the window.
+/// Step 2: the folders to look in, picked in the open panel or dropped on the window. Removing one asks first.
 struct FoldersStep: View {
     @Bindable var editor: PlanEditor
     @State private var isTargeted = false
+    /// The folder the user is asked about before it goes.
+    @State private var removing: PickedFolder?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -20,7 +22,7 @@ struct FoldersStep: View {
                         projects: editor.projectCount(in: folder),
                         isScanning: editor.isScanning
                     ) {
-                        editor.remove(folder)
+                        removing = folder
                     }
                     Divider()
                 }
@@ -44,11 +46,20 @@ struct FoldersStep: View {
             Spacer()
         }
         .padding(32)
-    }
-
-    private var addButton: some View {
-        Button("Add Folder…") {
-            editor.add(Panels.chooseFolders())
+        .alert(
+            "Remove this folder?",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            presenting: removing
+        ) { folder in
+            Button("Remove", role: .destructive) {
+                editor.remove(folder)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { folder in
+            Text("""
+                Envsurance stops backing up what is in \(Home.display(folder.path)), and forgets what you left out of \
+                it. The folder and its files stay on your Mac, and the backups you have keep what they hold.
+                """)
         }
     }
 
@@ -56,14 +67,12 @@ struct FoldersStep: View {
         HStack(spacing: 8) {
             Text("Drag a folder here, or")
                 .foregroundStyle(.secondary)
-            if editor.folders.isEmpty {
-                // Until a folder is added, adding one is the step's one action, so it looks like Continue.
-                addButton
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-            } else {
-                addButton
+            Button("Add Folder…") {
+                editor.add(Panels.chooseFolders())
             }
+            .mainButton()
+            // Until a folder is added, adding one is the step's one action, so it is as large as Continue.
+            .controlSize(editor.folders.isEmpty ? .large : .regular)
         }
         .frame(maxWidth: .infinity, minHeight: 64)
         .background(isTargeted ? Theme.brand.opacity(0.08) : Color.clear)

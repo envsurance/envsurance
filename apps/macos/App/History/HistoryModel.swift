@@ -5,9 +5,8 @@ import Observation
 import OSLog
 import SwiftUI
 
-/// The history of every file in a Mac's backups, from the key to the page that is open. The Backups window and the
-/// Backups tab of Settings each hold one. The key is let go as soon as the backups are open, and what they hold
-/// lives only in memory, until the window closes.
+/// The history of every file in a Mac's backups, from the key to the page that is open. The key is let go as soon as
+/// the backups are open, and what they hold lives only in memory, until the window closes.
 @Observable
 final class HistoryModel {
     /// Where the history is.

@@ -28,7 +28,13 @@ struct KeyStep: View {
                 if setup.usesOwnKey {
                     ownKey
                 } else {
-                    newKey
+                    NewKeyFields(newKey: setup.newKey, destination: setup.editor.destination)
+                    if setup.newKey.key != nil, !setup.keyIsConfirmed {
+                        Button("Already have a key?") {
+                            setup.usesOwnKey = true
+                        }
+                        .buttonStyle(.link)
+                    }
                 }
                 if let problem = setup.keyProblem {
                     ProblemText(problem)
@@ -37,8 +43,8 @@ struct KeyStep: View {
                     Label {
                         Text(note)
                     } icon: {
-                        Image(systemName: setup.keyIsConfirmed ? "checkmark.circle.fill" : "info.circle")
-                            .foregroundStyle(setup.keyIsConfirmed ? Theme.brand : Color.secondary)
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(Theme.brand)
                     }
                 }
                 if setup.keyIsConfirmed {
@@ -65,64 +71,6 @@ struct KeyStep: View {
     }
 
     @ViewBuilder
-    private var newKey: some View {
-        if let key = setup.key {
-            Text(verbatim: key.identity)
-                .font(.system(.body, design: .monospaced))
-                .textSelection(.enabled)
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.08)))
-                .accessibilityLabel(Text("Your key"))
-            HStack(spacing: 12) {
-                Button("Copy Key") {
-                    setup.copyKey()
-                }
-                .buttonStyle(.borderedProminent)
-                Button("Save Policy PDF…") {
-                    setup.savePolicy(destination: destinationText)
-                }
-            }
-            Text("Your policy is a one page PDF with your key and how to restore. Print it or keep it offline.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            if let note = setup.policyNote {
-                Text(note)
-                    .font(.callout)
-            }
-            if !setup.keyIsConfirmed {
-                Text("Paste your key back to confirm you saved it")
-                    .font(.headline)
-                HStack {
-                    SecureField("Your key", text: $setup.confirmation)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit {
-                            setup.checkConfirmation()
-                        }
-                        .onChange(of: setup.confirmation) {
-                            setup.checkConfirmation()
-                        }
-                    Button("Paste") {
-                        setup.pasteConfirmation()
-                    }
-                }
-                Button("Already have a key?") {
-                    setup.usesOwnKey = true
-                }
-                .buttonStyle(.link)
-            }
-        } else if setup.isMakingKey {
-            ProgressView("Making your key…")
-        } else if setup.keyProblem != nil {
-            Button("Try Again") {
-                Task {
-                    await setup.makeKeyIfNeeded()
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
     private var ownKey: some View {
         if !setup.keyIsConfirmed {
             Text("Paste the key you keep in your password manager. Envsurance keeps only its public half.")
@@ -135,25 +83,15 @@ struct KeyStep: View {
                         await setup.useOwnKey()
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .mainButton()
                 .disabled(setup.ownKey.isEmpty)
             }
             Button("Make a new key instead") {
-                setup.usesOwnKey = false
                 Task {
-                    await setup.makeKeyIfNeeded()
+                    await setup.makeNewKeyInstead()
                 }
             }
             .buttonStyle(.link)
         }
-    }
-
-    /// Where the backups go, for the policy.
-    private var destinationText: String {
-        guard let destination = setup.editor.destination else {
-            return String(localized: "the folder you chose")
-        }
-        let parts = [Home.display(destination.folder.path), Destination.appFolderName, destination.macFolderName]
-        return parts.joined(separator: "/")
     }
 }

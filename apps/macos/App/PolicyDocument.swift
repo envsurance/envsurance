@@ -5,6 +5,8 @@ import SwiftUI
 /// into a PDF, so it uses fixed colors that print, not the screen's.
 struct PolicyDocument: View {
     let identity: String
+    /// What Envsurance and passkey apps call the key.
+    let name: String
     let macName: String
     let destination: String
     let made: Date
@@ -17,9 +19,9 @@ struct PolicyDocument: View {
                     .font(.system(size: 26, weight: .semibold))
             }
             Text("""
-                This key opens every backup Envsurance made on \(macName). Anyone who has it can open them, \
-                and Envsurance never keeps it where it can be read. Keep this page somewhere safe and private, \
-                apart from your backups.
+                This key opens every backup Envsurance saves on \(macName) from the day below until you reset the \
+                key. Anyone who has it can open them, and Envsurance never keeps it where it can be read. Keep this \
+                page somewhere safe and private, apart from your backups.
                 """)
                 .font(.system(size: 12))
             // One line, so the key copies out of the PDF whole: the type shrinks until the key fits the page.
@@ -32,6 +34,7 @@ struct PolicyDocument: View {
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.black, lineWidth: 1))
             VStack(alignment: .leading, spacing: 4) {
                 Text("Made on \(made, format: .dateTime.year().month(.wide).day())")
+                Text("Called \(name) in Envsurance and in passkey apps")
                 Text("Backups go to \(destination)")
             }
             .font(.system(size: 12))

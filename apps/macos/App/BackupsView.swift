@@ -3,8 +3,7 @@ import EnvsuranceCore
 import SwiftUI
 
 /// Backups: what waits for the user, then the backup folder in one of two ways: by date, every backup and the restore
-/// of the chosen one, or by file, the history of each file as a book. The Backups window and the Backups tab of
-/// Settings show it.
+/// of the chosen one, or by file, the history of each file as a book.
 struct BackupsView: View {
     @Environment(AppModel.self) private var model
     @Bindable var restore: RestoreModel
@@ -30,6 +29,7 @@ struct BackupsView: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
+                    .tint(Theme.fill)
                     .padding(12)
                     if history.isShown {
                         HistoryFileList(history: history)
@@ -78,16 +78,16 @@ struct BackupsView: View {
     /// Hands the backups that were read to the history, so the folder is read once for both.
     private func passOn() {
         if let places = restore.places {
-            history.load(places: places, snapshots: restore.snapshots, slots: restore.prompt.slots)
+            history.load(places: places, snapshots: restore.snapshots, slots: restore.slots)
         }
     }
 
     /// Takes a version from the history into a restore, which the by date side shows.
     private func take(_ version: FileVersion) {
-        guard let recipient = history.recipient else {
+        guard let opener = history.recipient else {
             return
         }
-        restore.take(version, recipient: recipient)
+        restore.take(version, openedWith: opener)
         history.isShown = false
     }
 }

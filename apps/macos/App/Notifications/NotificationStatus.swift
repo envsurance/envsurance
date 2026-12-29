@@ -20,6 +20,7 @@ struct NotificationStatus: View {
                             await model.announcer.ask()
                         }
                     }
+                    .mainButton()
                     if model.announcer.isAsking {
                         Text("Choose Allow in the message macOS shows at the top right of the screen.")
                     } else {
@@ -31,6 +32,7 @@ struct NotificationStatus: View {
                     Button("Open Notification Settings") {
                         openSettings()
                     }
+                    .mainButton()
                     Text("Notifications from Envsurance are off in System Settings.")
                 }
             case .unknown, .on:

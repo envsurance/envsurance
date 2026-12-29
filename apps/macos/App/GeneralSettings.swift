@@ -1,7 +1,7 @@
 // apps/macos/App/GeneralSettings.swift (envsurance)
 import SwiftUI
 
-/// The General tab of Settings.
+/// General: how Envsurance starts, and what it tells the user about.
 struct GeneralSettings: View {
     @Environment(AppModel.self) private var model
 

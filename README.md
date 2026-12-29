@@ -35,6 +35,7 @@ More of them, with the words for what each shows, are on [envsurance.com](https:
 - Restores from any snapshot, in Backups: put files back where they were, or copy them into a new folder to compare. Before it replaces anything it saves the current versions, encrypted, so you can undo, and stashes a plain copy of each, such as `.env.stashed`, so you can run your project first. Then it asks whether the restore was right: yes deletes the copies, no puts the old files back. A new Mac can start from your backups during setup.
 - Shows how each file changed. Open your backups with your key once, and turn through a file's versions like the pages of a book, before and after side by side, with the changed lines marked and every value hidden until you ask to see it. Any version can go back from there.
 - Opens your backups with a passkey too, if you add one: Touch ID or your Mac's password for a passkey in iCloud Keychain, or a security key from macOS 26.4. The passkey seals a copy of your key in your backup folder, and only that passkey opens it.
+- Resets your key when you ask. It makes a new one, and every backup from then on opens with that one only. The earlier backups stay as they are and open with the key they were saved with.
 - Comes as a command line script too, for Linux machines, servers and scheduled jobs, writing and reading the same snapshots.
 
 ## What it never does

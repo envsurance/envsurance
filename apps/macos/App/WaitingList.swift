@@ -30,7 +30,7 @@ struct WaitingList: View {
                             await model.decide(groupKey: waiting.group.key, include: true)
                         }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .mainButton()
                 }
             }
         }
