@@ -9,14 +9,15 @@ import SwiftUI
 /// secret, and only then saves it. Setup's key step, Key in Settings and Reset Key all add through here.
 enum PasskeyAdding {
     /// Adds a passkey for `identity`, the key whose public half is `recipient`, and saves its slot in
-    /// `backupFolder`. Returns the slot.
+    /// `backupFolder`. Returns the slot. The passkeys of other keys don't stand in its way: the app or security key
+    /// that holds one for a key from before a reset makes another for this one.
     static func add(
         identity: String,
         recipient: String,
         backupFolder: PickedFolder,
         using controller: AuthorizationController
     ) async throws -> KeySlot {
-        let existing = try slots(in: backupFolder).slots
+        let existing = try slots(in: backupFolder).slots(of: recipient)
         let salt = Passkeys.random(bytes: KeySlot.saltSize)
         let name = KeySlot.suggestedName(recipient: recipient)
         let made = try await Passkeys.make(

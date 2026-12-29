@@ -10,6 +10,8 @@ struct PasskeysPanel: View {
     let blocked: LocalizedStringResource?
     /// Whether the button that adds one shows. It steps aside while the caller asks for the key.
     var offersAdd = true
+    /// Whether the passkeys of other keys are counted here. A caller that lists them turns it off.
+    var countsOthers = true
     let add: () -> Void
     let remove: (KeySlot) -> Void
 
@@ -58,8 +60,12 @@ struct PasskeysPanel: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if shelf.others > 0 {
-                Text("Also in your backup folder: ^[\(shelf.others) passkey](inflect: true) for another key's backups.")
+            if countsOthers, !shelf.others.isEmpty {
+                Text("""
+                    Also in your backup folder: ^[\(shelf.others.count) passkey](inflect: true) for other keys. Each \
+                    opens only the backups saved with its own key. The same passkey app or security key can hold one \
+                    for this key too.
+                    """)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

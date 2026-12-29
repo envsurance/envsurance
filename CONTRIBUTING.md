@@ -26,7 +26,7 @@ Every pull request gets two checks:
 
 A release passes the whole gate once more before it is signed. Before one, a maintainer also runs the workflow "macOS 15", which runs the gate on the oldest macOS the app supports, or opens the signed app there and takes pictures of what it shows.
 
-Passkeys need a copy of the app signed with the team's identity and a provisioning profile, which a build of your own can't carry: in it, the Passkeys section says so and everything else works. Maintainers test passkeys with `apps/macos/scripts/install-test-copy.sh`.
+Two things need a signature that a build of your own doesn't have, and in it the app says so where they are. Passkeys need the team's identity and a provisioning profile; maintainers test them with `apps/macos/scripts/install-test-copy.sh`. And only a release can switch on opening at login: macOS ties that entry to the signature of the copy that made it, so one made by your build would keep a release you install later from changing it. Everything else works.
 
 The command line version's gate is `bash apps/cli/scripts/gate.sh`. It needs Python 3.9 or later, and age 1.3 or later on your `PATH` for the tests that back up and restore for real; without age they are skipped, and CI runs them.
 

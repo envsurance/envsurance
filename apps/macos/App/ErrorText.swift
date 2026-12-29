@@ -125,7 +125,10 @@ enum ErrorText {
                 Keychain or a security key, and delete the passkey you just made in its app.
                 """
         case .alreadyAdded:
-            return "That passkey is added already."
+            return """
+                That passkey app or security key already has a passkey for this key. Choose another one under More \
+                Options, or remove that passkey here first and add it again.
+                """
         case .failed(let reason):
             return "macOS didn't finish with the passkey: \(reason)"
         case .noSlot:

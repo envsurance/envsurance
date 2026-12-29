@@ -69,7 +69,8 @@ struct ResetKeySheet: View {
                     """)
                 if hadPasskeys {
                     Text("""
-                        The passkeys you added open those backups only. At the end you can add new ones for the new key.
+                        The passkeys you added open those backups only. At the end you can add one for the new key, in \
+                        the same passkey app or on the same security key.
                         """)
                 }
                 Text("""

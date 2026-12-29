@@ -30,6 +30,7 @@ struct SettingsTests {
         settings.earlierKeys = [
             EarlierKey(name: "Envsurance key 0A1B 2C3D", until: Date(timeIntervalSince1970: 1_799_000_000)),
         ]
+        settings.loginItemIsHeld = true
         settings.notifyOnFailure = true
         settings.setupComplete = true
         settings.lastBackup = BackupRecord(
@@ -126,7 +127,7 @@ struct SettingsTests {
             "lastCheck", "history", "knownFiles", "knownGroups", "knownFolders", "announcedGroups",
             "notifyAboutArrivals", "supportAskedAt", "supportNeverAsk",
         ],
-        3: ["stashesReplacedFiles", "stashFolder", "restoreChecks", "earlierKeys"],
+        3: ["stashesReplacedFiles", "stashFolder", "restoreChecks", "earlierKeys", "loginItemIsHeld"],
     ]
 
     @Test("An earlier file reads with everything added since at its start, and is saved as this version",
@@ -161,6 +162,7 @@ struct SettingsTests {
         #expect(loaded.stashFolder == nil)
         #expect(loaded.restoreChecks.isEmpty)
         #expect(loaded.earlierKeys.isEmpty)
+        #expect(!loaded.loginItemIsHeld)
         try store.save(loaded)
         let written = try JSONSerialization.jsonObject(with: Data(contentsOf: store.file)) as? [String: Any]
         #expect((written?["version"] as? Int) == Settings.currentVersion)

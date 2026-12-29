@@ -157,6 +157,37 @@ struct KeySlotTests {
         try KeySlotStore.remove(slot, in: folder.url)
     }
 
+    @Test("A listing tells the slots of one key from the slots of every other, such as one that was reset")
+    func slotsByKey() throws {
+        let folder = try TemporaryFolder()
+        defer { folder.remove() }
+        let earlier = "age1pq1" + String(repeating: "p", count: 1950)
+        /// A slot of `recipient`'s key, sealed by the passkey `credential`.
+        func slot(of recipient: String, credential: UInt8) throws -> KeySlot {
+            try KeySlot.seal(
+                identity: Self.identity,
+                recipient: recipient,
+                secret: Self.secret,
+                credentialID: Data([credential]),
+                salt: Self.salt,
+                authenticator: .passkey,
+                name: KeySlot.suggestedName(recipient: recipient),
+                added: Self.added
+            )
+        }
+        let before = try slot(of: earlier, credential: 1)
+        let now = try slot(of: Self.recipient, credential: 2)
+        for one in [before, now] {
+            try KeySlotStore.save(one, in: folder.url)
+        }
+        let listing = KeySlotStore.list(in: folder.url)
+        #expect(listing.slots.count == 2)
+        #expect(listing.slots(of: Self.recipient) == [now])
+        #expect(listing.others(than: Self.recipient) == [before])
+        #expect(listing.slots(of: earlier) == [before])
+        #expect(KeySlotStore.Listing.empty.others(than: earlier).isEmpty)
+    }
+
     @Test("Listing passes over other and hidden files, counts the ones it can't read, and finds no folder empty")
     func listingSkips() throws {
         let folder = try TemporaryFolder()

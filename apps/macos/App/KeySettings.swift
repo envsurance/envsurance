@@ -3,9 +3,9 @@ import AuthenticationServices
 import EnvsuranceCore
 import SwiftUI
 
-/// Key in Settings: the user's key by its name, with the button that resets it, and its passkeys. Adding a passkey
-/// takes the key once, since Envsurance doesn't keep it: the user pastes it, the new passkey seals it, and the field
-/// empties.
+/// Key in Settings: the user's key by its name, with the button that resets it, its passkeys, and the passkeys of other
+/// keys in the backup folder. Adding a passkey takes the key once, since Envsurance doesn't keep it: the user pastes
+/// it, the new passkey seals it, and the field empties.
 struct KeySettings: View {
     @Environment(AppModel.self) private var model
     @Environment(\.authorizationController) private var authorizationController
@@ -37,11 +37,16 @@ struct KeySettings: View {
                     shelf: shelf,
                     blocked: blocked,
                     offersAdd: !asksForKey,
+                    countsOthers: false,
                     add: { asksForKey = true },
                     remove: remove
                 )
                 if asksForKey, blocked == nil {
                     keyField
+                }
+                if !shelf.others.isEmpty {
+                    Divider()
+                    OtherPasskeys(slots: shelf.others, remove: remove)
                 }
             }
             .padding(32)

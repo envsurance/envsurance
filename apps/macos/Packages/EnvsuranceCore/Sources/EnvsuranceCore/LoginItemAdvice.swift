@@ -1,24 +1,17 @@
 // apps/macos/Packages/EnvsuranceCore/Sources/EnvsuranceCore/LoginItemAdvice.swift (envsurance)
 
-/// What the user does next when macOS didn't change whether the app opens at login. macOS owns that setting: the app
-/// asks for a change, and macOS can wait for the user, refuse, or do nothing.
+/// What the user reads under the switch for opening at login, when there is more to say than on or off. macOS owns that
+/// setting: the app asks for a change, and macOS can wait for the user, refuse, or do nothing.
 public enum LoginItemAdvice: Sendable, Hashable {
     /// macOS lists the app and waits for the user to allow it there.
     case allow
-    /// macOS doesn't let this copy of the app into its list. It answers so when the list holds the app already, added
-    /// by the user or by another copy, such as an earlier one with another signature. The user takes that entry out,
-    /// or leaves it: macOS opens the app for it.
-    case notLetIn
+    /// The entry in macOS's list is another copy's, so only System Settings shows and changes it. `opened` says
+    /// whether macOS opened this copy when the user logged in, which shows that the entry works.
+    case held(opened: Bool)
+    /// This copy is a build of somebody's own, so it doesn't put itself into macOS's list.
+    case releaseOnly
     /// macOS changed nothing, for the reason it gave, as a sentence, or without one.
     case refused(String?)
-
-    /// Whether macOS opens the app at login.
-    public enum State: Sendable, Hashable {
-        case on
-        case off
-        /// The app is in macOS's list, and the user switched it off there or has not allowed it yet.
-        case waits
-    }
 
     /// The error macOS answered a change with.
     public struct Refusal: Sendable, Hashable {
@@ -27,7 +20,7 @@ public enum LoginItemAdvice: Sendable, Hashable {
         /// The error in macOS's words.
         public let words: String
 
-        /// The number of "Operation not permitted".
+        /// The number of "Operation not permitted", macOS's answer to a copy that isn't the one its entry belongs to.
         static let notPermitted = 1
 
         /// An error with this number and these words.
@@ -42,26 +35,6 @@ public enum LoginItemAdvice: Sendable, Hashable {
                 return nil
             }
             return ".!?".contains(last) ? words : words + "."
-        }
-    }
-
-    /// The advice for what macOS says of the app, before the user has asked for anything.
-    public static func standing(for state: State) -> LoginItemAdvice? {
-        state == .waits ? .allow : nil
-    }
-
-    /// The advice after the user asked for `on`, with what macOS says of the app since, and its error if it gave one.
-    /// Nil when macOS did what was asked, whatever it answered.
-    public static func after(asking on: Bool, state: State, refusal: Refusal?) -> LoginItemAdvice? {
-        switch (on, state) {
-        case (true, .on), (false, .off), (false, .waits):
-            return nil
-        case (true, .waits):
-            return .allow
-        case (true, .off):
-            return refusal?.code == Refusal.notPermitted ? .notLetIn : .refused(refusal?.sentence)
-        case (false, .on):
-            return .refused(refusal?.sentence)
         }
     }
 }

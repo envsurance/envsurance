@@ -6,8 +6,8 @@ import Foundation
 /// file it backs up, which it remembers by key (`FileGroup`).
 public struct Settings: Codable, Sendable, Hashable {
     /// The version of this layout. A file from a later version is never read or overwritten. Version 2 added
-    /// everything from `lastCheck` on, and version 3 everything from `stashesReplacedFiles` on and `earlierKeys`; an
-    /// earlier file reads with their starting values.
+    /// everything from `lastCheck` on, and version 3 everything from `stashesReplacedFiles` on, `earlierKeys` and
+    /// `loginItemIsHeld`; an earlier file reads with their starting values.
     public static let currentVersion = 3
 
     public var version: Int
@@ -25,6 +25,9 @@ public struct Settings: Codable, Sendable, Hashable {
     public var recipient: String?
     /// The keys the user has reset, oldest first. Each opens the snapshots of its time.
     public var earlierKeys: [EarlierKey]
+    /// Whether the entry that opens Envsurance at login is another copy's, so only System Settings shows and changes it
+    /// (`LoginItemReport`).
+    public var loginItemIsHeld: Bool
     /// Whether to post a notification when a backup fails.
     public var notifyOnFailure: Bool
     /// Whether setup finished: the key is confirmed and the first snapshot is saved.
@@ -71,6 +74,7 @@ public struct Settings: Codable, Sendable, Hashable {
         schedule = Schedule()
         recipient = nil
         earlierKeys = []
+        loginItemIsHeld = false
         notifyOnFailure = false
         setupComplete = false
         lastBackup = nil
@@ -101,6 +105,7 @@ public struct Settings: Codable, Sendable, Hashable {
         schedule = try values.decode(Schedule.self, forKey: .schedule)
         recipient = try values.decodeIfPresent(String.self, forKey: .recipient)
         earlierKeys = try values.decodeIfPresent([EarlierKey].self, forKey: .earlierKeys) ?? start.earlierKeys
+        loginItemIsHeld = try values.decodeIfPresent(Bool.self, forKey: .loginItemIsHeld) ?? start.loginItemIsHeld
         notifyOnFailure = try values.decode(Bool.self, forKey: .notifyOnFailure)
         setupComplete = try values.decode(Bool.self, forKey: .setupComplete)
         lastBackup = try values.decodeIfPresent(BackupRecord.self, forKey: .lastBackup)

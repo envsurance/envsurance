@@ -21,7 +21,9 @@
 # .github/workflows/release.yml runs it, in a keychain made for that run. It stops when the app holds code
 # it does not know how to sign: anything outside Contents/MacOS and Contents/Helpers, such as a framework.
 # It ends by checking every piece of code in the app: the signature verifies, it was made by TEAM_ID's
-# Developer ID Application certificate, and it carries a secure timestamp, which notarization requires.
+# Developer ID Application certificate, and it carries a secure timestamp, which notarization requires. And
+# the app takes itself for a release: it reads its own signature for that (App/ReleaseSignature.swift), and
+# one that didn't would have no switch to open at login.
 # scripts/check-entitlements.sh then checks the entitlements, as the gate does.
 #
 # Changes only the app it is given. Prints no secret: the identity's SHA-1 and the team are public.
@@ -124,6 +126,14 @@ sign "$app" "$app_entitlements"
 codesign --verify --deep --strict --verbose=2 "$app" 2> "$WORK/verify.txt" || {
   cat "$WORK/verify.txt" >&2
   die 'the signed app does not verify'
+}
+
+# The mark the app looks for in its own signature, in the words the app holds
+mark=$(sed -n 's/^    private static let requirement = "\(.*\)"$/\1/p' "$ROOT/App/ReleaseSignature.swift")
+[ -n "$mark" ] || die 'App/ReleaseSignature.swift does not hold its requirement in one line'
+codesign --verify -R="$mark" "$app" 2> "$WORK/mark.txt" || {
+  cat "$WORK/mark.txt" >&2
+  die 'the signed app would not take itself for a release: App/ReleaseSignature.swift asks for another signature'
 }
 
 # Notarization refuses code without a secure timestamp, or signed by anyone but a Developer ID
