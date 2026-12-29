@@ -34,8 +34,8 @@ enum Passkeys {
 
     /// Makes a passkey named `name`, in iCloud Keychain or another passkey app, or on a security key from macOS
     /// 26.4, then signs in with it once for its secret for `salt`. Sealing with the secret of a sign-in, not of the
-    /// passkey's making, is what proves that a later sign-in gives the same secret. Passkeys in `excluded`, the ones
-    /// added already, are not made again.
+    /// passkey's making, is what proves that a later sign-in gives the same secret. An app or a security key that holds
+    /// one of the passkeys in `excluded` makes no other: those are the ones added already for the same key.
     static func make(
         name: String,
         salt: Data,
@@ -258,7 +258,7 @@ enum Passkeys {
             return .canceled
         case 1006:
             // ASAuthorizationError.matchedExcludedCredential: the passkey app or the security key holds a passkey
-            // that is added already.
+            // that is added already for this key.
             return .alreadyAdded
         default:
             return .failed(failure.localizedFailureReason ?? failure.localizedDescription)

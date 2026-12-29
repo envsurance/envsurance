@@ -26,6 +26,16 @@ public enum KeySlotStore {
 
         /// A folder with no slots.
         public static let empty = Listing(slots: [], unreadable: 0, laterVersion: 0)
+
+        /// The slots of the key whose public half is `recipient`.
+        public func slots(of recipient: String) -> [KeySlot] {
+            slots.filter { $0.recipient == recipient }
+        }
+
+        /// The slots of every other key, such as one the user has reset or another Mac's.
+        public func others(than recipient: String) -> [KeySlot] {
+            slots.filter { $0.recipient != recipient }
+        }
     }
 
     /// The folder that holds the slots, inside `picked`, the folder the user chose for backups.

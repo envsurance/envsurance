@@ -9,7 +9,7 @@ nonisolated enum PasskeyError: Error, Equatable {
     case unavailable
     /// The passkey gave no secret to seal the key with: its passkey app does not offer the PRF extension.
     case noSecret
-    /// That passkey is added already.
+    /// The passkey app or the security key holds a passkey for this key already.
     case alreadyAdded
     /// macOS refused or failed, for instance when it could not confirm the link to envsurance.com. Holds what it said.
     case failed(String)

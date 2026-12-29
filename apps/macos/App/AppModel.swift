@@ -31,8 +31,8 @@ final class AppModel {
     @ObservationIgnored private(set) lazy var checks = RestoreChecks(model: self)
     /// What tells the user about new files, projects that wait and failures. It is held the same way.
     @ObservationIgnored private(set) lazy var announcer = Announcer(model: self)
-    /// Whether macOS opens the app at login.
-    @ObservationIgnored private(set) lazy var loginItem = LoginItem()
+    /// Whether macOS opens the app at login. It is held the same way.
+    @ObservationIgnored private(set) lazy var loginItem = LoginItem(model: self)
 
     private let watcher = FolderWatcher()
     /// The watched folders' scopes, open while the watcher watches them.

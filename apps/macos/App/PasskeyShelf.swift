@@ -6,14 +6,15 @@ import OSLog
 import SwiftUI
 
 /// The passkeys of one key in one backup folder, for setup's key step, Key in Settings and Reset Key: the slots there,
-/// adding one, and removing one. The key a passkey seals is held by the caller and passed in; nothing here keeps it.
+/// adding one, and removing one, also of another key. The key a passkey seals is held by the caller and passed in;
+/// nothing here keeps it.
 @Observable
 final class PasskeyShelf {
     /// The slots of the key, oldest first.
     private(set) var slots: [KeySlot] = []
-    /// How many slots there are of other keys, such as one the user has reset or another Mac's. Each opens the backups
+    /// The slots of other keys, such as one the user has reset or another Mac's, oldest first. Each opens the backups
     /// its key made.
-    private(set) var others = 0
+    private(set) var others: [KeySlot] = []
     /// Files in the folder named as slots that Envsurance can't read.
     private(set) var unreadable = 0
     /// Slots a later version of Envsurance wrote, which this one leaves as they are.
@@ -33,15 +34,15 @@ final class PasskeyShelf {
     func load(backupFolder: PickedFolder?, recipient: String?) {
         guard let backupFolder, let recipient else {
             slots = []
-            others = 0
+            others = []
             unreadable = 0
             laterVersion = 0
             return
         }
         do {
             let listing = try PasskeyAdding.slots(in: backupFolder)
-            slots = listing.slots.filter { $0.recipient == recipient }
-            others = listing.slots.count - slots.count
+            slots = listing.slots(of: recipient)
+            others = listing.others(than: recipient)
             unreadable = listing.unreadable
             laterVersion = listing.laterVersion
         } catch {
@@ -109,13 +110,14 @@ final class PasskeyShelf {
         return slots.count > before
     }
 
-    /// Removes `slot` from `backupFolder`, so its passkey no longer opens the backups.
+    /// Removes `slot` from `backupFolder`, so its passkey no longer opens the backups of its key.
     func remove(_ slot: KeySlot, backupFolder: PickedFolder) {
         problem = nil
         note = nil
         do {
             try PasskeyAdding.remove(slot, from: backupFolder)
-            slots.removeAll { $0.credentialID == slot.credentialID }
+            slots.removeAll { $0.id == slot.id }
+            others.removeAll { $0.id == slot.id }
             note = "Passkey removed from Envsurance. Delete it in your passkey app or from your security key too."
             logger.notice("Removed a passkey's slot")
         } catch {

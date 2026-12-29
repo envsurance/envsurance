@@ -2,8 +2,8 @@
 import EnvsuranceCore
 import SwiftUI
 
-/// One page of a file's history: a version, when it was saved, and its lines, the ones that changed marked. Values
-/// stay hidden until the user shows them.
+/// One page of a file's history: a version, when it was saved, and its lines, the ones that changed marked, or only the
+/// lines that hold what the user looks for. Values stay hidden until the user shows them.
 ///
 /// A page that is turning looks the same and answers nothing. It is drawn by SwiftUI alone, without the scroll view
 /// and the text selection of a page that lies open: macOS draws those with views of its own, which need not follow
@@ -19,6 +19,8 @@ struct HistoryPage: View {
     let version: FileVersion
     /// The places of the lines that changed.
     let changed: Set<Int>
+    /// Which of the lines the page shows.
+    let search: LineSearch
     let showsValues: Bool
     /// Takes this version into a restore. Nil on a page that is turning.
     let restore: (() -> Void)?
@@ -37,20 +39,7 @@ struct HistoryPage: View {
                     .foregroundStyle(.secondary)
             }
             if let lines = version.lines {
-                if restore == nil {
-                    VStack(alignment: .leading, spacing: 2) {
-                        rows(Array(lines.prefix(Self.turningLines)))
-                    }
-                    .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
-                    .clipped()
-                } else {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 2) {
-                            rows(lines)
-                        }
-                    }
-                    .textSelection(.enabled)
-                }
+                contents(of: lines, at: search.places(in: lines))
             } else {
                 Text("""
                     This file isn't text, so there are no lines to show. It holds \
@@ -76,6 +65,29 @@ struct HistoryPage: View {
         .accessibilityLabel(Text(side == .before ? "The version before the change" : "The version after the change"))
     }
 
+    /// The lines at `places`, or that this version holds none of what the user looks for.
+    @ViewBuilder
+    private func contents(of lines: [String], at places: [Int]) -> some View {
+        if places.isEmpty, search.isActive {
+            Text("Not in this version.")
+                .foregroundStyle(.secondary)
+            Spacer()
+        } else if restore == nil {
+            VStack(alignment: .leading, spacing: 2) {
+                rows(lines, at: Array(places.prefix(Self.turningLines)))
+            }
+            .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+            .clipped()
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    rows(lines, at: places)
+                }
+            }
+            .textSelection(.enabled)
+        }
+    }
+
     private var restoreLabel: some View {
         Text("Restore This Version…")
             .padding(.horizontal, 10)
@@ -84,8 +96,8 @@ struct HistoryPage: View {
             .contentShape(Rectangle())
     }
 
-    private func rows(_ lines: [String]) -> some View {
-        ForEach(lines.indices, id: \.self) { place in
+    private func rows(_ lines: [String], at places: [Int]) -> some View {
+        ForEach(places, id: \.self) { place in
             row(lines[place], isChanged: changed.contains(place))
         }
     }

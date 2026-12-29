@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        model.loginItem.noteLaunch()
         windows.start()
         model.start()
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(

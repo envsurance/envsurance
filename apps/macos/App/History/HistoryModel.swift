@@ -42,6 +42,15 @@ final class HistoryModel {
     private(set) var selectedID: FileHistory.ID?
     /// What the user types to find a file.
     var search = ""
+    /// What the user types to find a variable or a value in the file that is open. It stays for the next file.
+    private(set) var wanted = ""
+    /// The search for it, as far as the file that is open has lines to look through.
+    private(set) var lineSearch = LineSearch()
+    /// Whether no version of the file holds what the user looks for.
+    private(set) var isMissing = false
+    /// The changes the pages go through, each by the place of its older version: all of the file's, or only the ones
+    /// that touched what the user looks for.
+    private(set) var stops: [Int] = []
     /// The place of the older of the two versions that are open.
     private(set) var page = 0
     /// Whether values show. They are hidden again for every file the user opens.
@@ -187,12 +196,15 @@ final class HistoryModel {
         search = ""
         worked = [:]
         stage = .locked
+        wanted = ""
         choose(file: nil)
+        findStops()
     }
 
     // MARK: Pages
 
-    /// Opens a file's history at its latest change, with its values hidden.
+    /// Opens a file's history at its latest change, or the latest one that touched what the user looks for, with its
+    /// values hidden.
     func choose(file id: FileHistory.ID?) {
         guard id != selectedID else {
             return
@@ -200,18 +212,45 @@ final class HistoryModel {
         selectedID = id
         showsValues = false
         page = max(0, (selected?.versions.count ?? 0) - 2)
+        findStops()
     }
 
-    /// Whether there is a page `step` pages from the open one: -1 for the older one, 1 for the newer.
-    func hasPage(_ step: Int) -> Bool {
-        let pages = (selected?.versions.count ?? 0) - 1
-        return (0..<max(0, pages)).contains(page + step)
+    /// Looks for a variable or a value in the file that is open. The open change stays when it touched it, and
+    /// otherwise the latest one that did opens.
+    func look(for text: String) {
+        wanted = text
+        findStops()
+    }
+
+    /// Works out which changes of the open file the pages go through.
+    private func findStops() {
+        guard let file = selected else {
+            lineSearch = LineSearch()
+            isMissing = false
+            stops = []
+            return
+        }
+        lineSearch = file.hasLines ? LineSearch(wanted) : LineSearch()
+        let found = lineSearch.look(through: file)
+        isMissing = !found.isThere
+        stops = found.changes
+        if !stops.contains(page) {
+            page = stops.last ?? max(0, file.versions.count - 2)
+        }
+    }
+
+    /// The page `step` pages from the open one: -1 for the older one, 1 for the newer. Nil when there is none.
+    func neighbor(_ step: Int) -> Int? {
+        guard let open = stops.firstIndex(of: page), stops.indices.contains(open + step) else {
+            return nil
+        }
+        return stops[open + step]
     }
 
     /// Opens the page `step` pages from the open one of `file`, unless another file is open by now.
     func turn(_ step: Int, in file: FileHistory.ID) {
-        if file == selectedID, hasPage(step) {
-            page += step
+        if file == selectedID, let next = neighbor(step) {
+            page = next
         }
     }
 

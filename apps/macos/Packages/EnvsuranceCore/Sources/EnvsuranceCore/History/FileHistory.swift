@@ -22,6 +22,11 @@ public struct FileHistory: Sendable, Hashable, Identifiable {
         versions.count - 1
     }
 
+    /// Whether any version of it is text, so there are lines to read and to look through.
+    public var hasLines: Bool {
+        versions.contains { $0.lines != nil }
+    }
+
     /// Where the file goes back to on a Mac whose home folder is `home`.
     public func location(home: URL) -> URL {
         EntryName.location(of: name, home: home)

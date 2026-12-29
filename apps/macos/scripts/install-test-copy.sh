@@ -3,9 +3,10 @@
 # Makes a test copy of the app the gate just built and puts it in /Applications, where it runs as users run
 # Envsurance. The copy is signed with an Apple Development identity of the team and a development profile that
 # lists this Mac, with Config/Envsurance-Test.entitlements: so passkeys work, which need the link to
-# envsurance.com that the gate's ad hoc build can't carry, the Dock shows the app's own icon, which it doesn't
-# for a copy run from the gate's build folder, and the login item keeps working from one build to the next,
-# which macOS ties to the exact build when the app is signed ad hoc.
+# envsurance.com that the gate's ad hoc build can't carry, and the Dock shows the app's own icon, which it
+# doesn't for a copy run from the gate's build folder. What it can't do is open at login: macOS ties that entry
+# to the signature of the copy that made it, and no release could change it afterwards, so the app leaves the
+# switch to releases (App/ReleaseSignature.swift).
 #
 #   bash apps/macos/scripts/install-test-copy.sh           shows what it found, asks, then installs
 #   bash apps/macos/scripts/install-test-copy.sh --yes     installs without asking
