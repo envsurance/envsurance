@@ -55,6 +55,10 @@ struct HistoryFileList: View {
                 }
                 if reading.withOtherKey > 0 {
                     Text("Not shown: ^[\(reading.withOtherKey) backup](inflect: true) made with another key.")
+                    Button("Open With That Key…") {
+                        history.choose(mac: history.mac)
+                    }
+                    .buttonStyle(.link)
                 }
                 if reading.unreadable > 0 {
                     Text("""

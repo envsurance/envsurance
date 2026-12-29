@@ -69,7 +69,7 @@ struct RestoreFiles: View {
                 } label: {
                     Text("Put Back ^[\(restore.puttableItems.count) File](inflect: true)…")
                 }
-                .buttonStyle(.borderedProminent)
+                .mainButton()
                 .disabled(restore.puttableItems.isEmpty || restore.stage == .working)
             }
             .controlSize(.large)

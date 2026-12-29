@@ -31,6 +31,8 @@ final class AppModel {
     @ObservationIgnored private(set) lazy var checks = RestoreChecks(model: self)
     /// What tells the user about new files, projects that wait and failures. It is held the same way.
     @ObservationIgnored private(set) lazy var announcer = Announcer(model: self)
+    /// Whether macOS opens the app at login.
+    @ObservationIgnored private(set) lazy var loginItem = LoginItem()
 
     private let watcher = FolderWatcher()
     /// The watched folders' scopes, open while the watcher watches them.
@@ -222,6 +224,45 @@ final class AppModel {
         }
     }
 
+    // MARK: The key
+
+    /// Whether the user can reset the key: setup has finished, and what they choose can be saved.
+    var canResetKey: Bool {
+        !needsSetup && !isReadOnly && settings.recipient != nil
+    }
+
+    /// Takes a new key, by its public half, in place of the one in use. A backup of everything is saved with it first,
+    /// changed or not, and the new key counts only once that one is saved: until then, and when it can't be saved, the
+    /// key in use stays. The earlier backups open with the key they were saved with.
+    func resetKey(to recipient: String) async throws -> BackupRecord {
+        guard canResetKey else {
+            throw AppProblem.noKey
+        }
+        guard !backup.isRunning else {
+            throw AppProblem.backupRunning
+        }
+        let before = backup
+        backup = .running
+        let date = Date()
+        do {
+            let outcome = try await runBackup(newKey: recipient, previousFingerprint: nil, date: date)
+            guard case .saved(let record, _) = outcome else {
+                // Everything found waits for the user, so there was nothing to save.
+                throw BackupError.nothingToBackUp
+            }
+            logger.notice("Reset the key, with a snapshot of \(record.files, privacy: .public) files")
+            update { $0.lastCheck = date }
+            retryAt = nil
+            announcer.backupWorked()
+            backup = .idle
+            return record
+        } catch {
+            logger.error("The key was not reset: \(String(describing: error), privacy: .private)")
+            backup = before
+            throw error
+        }
+    }
+
     // MARK: Checks
 
     /// Back Up Now, from the menu.
@@ -306,12 +347,17 @@ final class AppModel {
         }
     }
 
-    /// One backup with the saved settings. Every folder's scope stays open until the backup has finished.
-    private func runBackup(previousFingerprint: String?, date: Date) async throws -> BackupOutcome {
+    /// One backup with the saved settings, or with `newKey`, the public half of a key that takes the place of the one
+    /// in use once the backup is saved. Every folder's scope stays open until the backup has finished.
+    private func runBackup(
+        newKey: String? = nil,
+        previousFingerprint: String?,
+        date: Date
+    ) async throws -> BackupOutcome {
         guard let destination = settings.destination else {
             throw AppProblem.noDestination
         }
-        guard let recipient = settings.recipient else {
+        guard let recipient = newKey ?? settings.recipient else {
             throw AppProblem.noKey
         }
         let access = try FolderAccess.open(settings.folders + [destination.folder])
@@ -340,8 +386,12 @@ final class AppModel {
         case .saved(let record, let saved):
             notes = saved
             update { settings in
-                settings.lastBackup = record
-                settings.remember(record)
+                if let newKey {
+                    settings.takeKey(newKey, savedFirst: record)
+                } else {
+                    settings.lastBackup = record
+                    settings.remember(record)
+                }
             }
         case .unchanged(_, _, let unchanged):
             notes = unchanged

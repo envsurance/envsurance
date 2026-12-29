@@ -37,7 +37,7 @@ struct SetupSidebar: View {
         return HStack(spacing: 10) {
             ZStack {
                 Circle()
-                    .fill(here ? Theme.brand : (done ? Theme.brand.opacity(0.25) : Color.secondary.opacity(0.15)))
+                    .fill(here ? Theme.fill : (done ? Theme.brand.opacity(0.25) : Color.secondary.opacity(0.15)))
                     .frame(width: 22, height: 22)
                 if done {
                     Image(systemName: "checkmark")

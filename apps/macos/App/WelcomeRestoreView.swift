@@ -51,7 +51,7 @@ struct WelcomeRestoreView: View {
             Button("Choose Backup Folder…") {
                 chooseBackupFolder()
             }
-            .buttonStyle(.borderedProminent)
+            .mainButton()
             .controlSize(.large)
             Spacer()
         }
@@ -77,7 +77,7 @@ struct WelcomeRestoreView: View {
             Button("Continue Setup") {
                 setup.continueAfterRestore()
             }
-            .buttonStyle(.borderedProminent)
+            .mainButton()
             .disabled(restore.keyRecipient == nil)
             .help(Text("Continue unlocks once a backup is open."))
         }

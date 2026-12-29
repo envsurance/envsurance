@@ -154,6 +154,7 @@ struct HistoryBook: View {
             Spacer()
             Toggle("Show Values", isOn: $history.showsValues)
                 .toggleStyle(.button)
+                .tint(history.showsValues ? Theme.fill : Theme.brand)
         }
     }
 

@@ -1,5 +1,6 @@
 // apps/macos/App/PasskeySupport.swift (envsurance)
 import EnvsuranceCore
+import Foundation
 import Security
 
 /// Whether this copy of Envsurance can use passkeys. A passkey belongs to envsurance.com, and macOS lets an app use
@@ -18,6 +19,11 @@ enum PasskeySupport {
             return false
         }
         return domains.contains("webcredentials:\(KeySlot.domain)")
+    }
+
+    /// Why this copy can't use passkeys, in words, or nil when it can.
+    static var block: LocalizedStringResource? {
+        isAvailable ? nil : ErrorText.of(PasskeyError.unavailable)
     }
 
     /// Whether macOS hands an app the secret of a security key, which it does from macOS 26.4. Passkeys in iCloud

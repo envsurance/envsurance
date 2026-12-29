@@ -31,7 +31,7 @@ struct KeyFields<Status: View>: View {
             }
             HStack(spacing: 12) {
                 Button(title, action: open)
-                    .buttonStyle(.borderedProminent)
+                    .mainButton()
                     .controlSize(.large)
                     .keyboardShortcut(.defaultAction)
                     .disabled(prompt.text.isEmpty || isOpening)

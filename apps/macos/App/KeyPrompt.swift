@@ -14,12 +14,13 @@ final class KeyPrompt {
     var text = ""
     /// Why the key did not open anything, in words.
     var problem: LocalizedStringResource?
-    /// The passkeys' slots in the backup folder, of every key: a slot of an older key opens the backups that key made.
+    /// The passkeys' slots in the backup folder that may open what the key is asked for. A slot of an earlier key opens
+    /// the backups that key made.
     var slots: [KeySlot] = []
 
     private let logger = Logger(subsystem: "com.envsurance.app", category: "key")
 
-    /// Whether a passkey can give the key: this copy of the app can use passkeys, and the backup folder holds a slot.
+    /// Whether a passkey can give the key: this copy of the app can use passkeys, and there is a slot for it.
     var offersPasskeys: Bool {
         PasskeySupport.isAvailable && !slots.isEmpty
     }

@@ -54,7 +54,7 @@ struct RestoreDone: View {
                 Button(waits ? "Decide Later" : "Done") {
                     restore.startOver()
                 }
-                .buttonStyle(.borderedProminent)
+                .mainButton()
                 .controlSize(.large)
                 .keyboardShortcut(.defaultAction)
             }

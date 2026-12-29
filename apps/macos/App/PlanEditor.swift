@@ -3,7 +3,7 @@ import EnvsuranceCore
 import Foundation
 import Observation
 
-/// The choices that setup's steps 2 to 5 make, and the Settings window changes later: the folders, what to
+/// The choices that setup's steps 2 to 5 make, and the settings change later: the folders, what to
 /// back up, what to leave out, where and when. It scans the folders to show counts as the user chooses.
 @Observable
 final class PlanEditor {

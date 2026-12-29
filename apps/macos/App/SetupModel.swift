@@ -13,24 +13,24 @@ final class SetupModel {
     /// its module in this file: SwiftUI, imported here for `AuthorizationController`, has a `Settings` scene too.
     private(set) var editor = PlanEditor(settings: EnvsuranceCore.Settings())
 
-    /// The new key, while setup shows it. Let go of when setup finishes.
-    private(set) var key: AgeKey?
-    private(set) var isMakingKey = false
-    private(set) var keyProblem: LocalizedStringResource?
+    /// The key setup makes. It is let go of when setup finishes, or takes another key.
+    @ObservationIgnored private(set) lazy var newKey = NewKey { [weak self] key in
+        self?.hold(identity: key.identity, recipient: key.recipient)
+    }
     /// The public half of the confirmed key: the only part the app keeps.
     private(set) var recipient: String?
-    /// What the user pasted back to confirm the key.
-    var confirmation = ""
     /// Whether the user chose to paste a key they already have.
     var usesOwnKey = false
     /// The key the user already has, pasted.
     var ownKey = ""
+    /// Why the key the user pasted can't be used.
+    private(set) var keyProblem: LocalizedStringResource?
+    /// What became of a key that isn't new: the user's own, or the one that opened a backup.
     private(set) var keyNote: LocalizedStringResource?
-    private(set) var policyNote: LocalizedStringResource?
     /// The passkeys of the confirmed key in the backup folder.
     let passkeys = PasskeyShelf()
     /// The confirmed key, held so a passkey can seal it, and let go of with the new key once the first snapshot is
-    /// saved. A key that came from setup's restore is not held: its passkeys are added in Settings.
+    /// saved. A key that came from setup's restore is not held.
     private var heldIdentity: String?
 
     private(set) var firstBackup: FirstBackup = .notStarted
@@ -59,57 +59,26 @@ final class SetupModel {
 
     // MARK: The key
 
-    /// Makes the key the first time the key step shows. Coming back to the step keeps the same key.
+    /// Makes the key the first time the key step shows, unless the user has one already.
     func makeKeyIfNeeded() async {
-        guard key == nil, recipient == nil, !isMakingKey, !usesOwnKey else {
+        guard recipient == nil, !usesOwnKey else {
             return
         }
-        isMakingKey = true
+        await newKey.makeIfNeeded()
+    }
+
+    /// Goes back to a new key from the field for the user's own.
+    func makeNewKeyInstead() async {
+        usesOwnKey = false
+        ownKey = ""
         keyProblem = nil
-        do {
-            key = try await tool.generateKey()
-        } catch {
-            keyProblem = ErrorText.of(error)
-        }
-        isMakingKey = false
+        await makeKeyIfNeeded()
     }
 
-    func copyKey() {
-        guard let key else {
-            return
-        }
-        Clipboard.copySecret(key.identity)
-        keyNote = "Copied. Save it in your password manager, then paste it back below."
-    }
-
-    /// Puts what the clipboard holds into the field, and checks it.
-    func pasteConfirmation() {
-        confirmation = Clipboard.text ?? ""
-        checkConfirmation()
-    }
-
-    /// Confirms the key when the field holds it.
-    func checkConfirmation() {
-        guard let key, recipient == nil else {
-            return
-        }
-        let typed = confirmation.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !typed.isEmpty else {
-            keyNote = nil
-            return
-        }
-        guard AgeFormat.identity(from: typed) == key.identity else {
-            keyNote = "That doesn't match yet. Check that you copied the whole key."
-            return
-        }
-        recipient = key.recipient
-        heldIdentity = key.identity
-        confirmation = ""
-        if Clipboard.clear(ifHolding: key.identity) {
-            keyNote = "Key confirmed. Envsurance cleared it from your clipboard."
-        } else {
-            keyNote = "Key confirmed."
-        }
+    /// Takes a key the user has proved they have, and holds it so a passkey can seal it.
+    private func hold(identity: String?, recipient: String) {
+        self.recipient = recipient
+        heldIdentity = identity
         passkeys.load(backupFolder: editor.destination?.folder, recipient: recipient)
     }
 
@@ -122,12 +91,10 @@ final class SetupModel {
             if let identity {
                 _ = Clipboard.clear(ifHolding: identity)
             }
-            recipient = found
-            heldIdentity = identity
+            hold(identity: identity, recipient: found)
             ownKey = ""
-            key = nil
+            newKey.letGo()
             keyNote = "Your key is set. Envsurance keeps only its public half."
-            passkeys.load(backupFolder: editor.destination?.folder, recipient: found)
         } catch {
             keyProblem = ErrorText.of(error)
         }
@@ -137,8 +104,8 @@ final class SetupModel {
 
     /// Why a passkey can't be added in setup, or nil when one can.
     var passkeyBlock: LocalizedStringResource? {
-        if !PasskeySupport.isAvailable {
-            return "This copy of Envsurance isn't signed for passkeys. The copy from envsurance.com or Homebrew is."
+        if let block = PasskeySupport.block {
+            return block
         }
         if editor.destination == nil {
             return "Choose where backups go first, under Where and when."
@@ -162,64 +129,6 @@ final class SetupModel {
             return
         }
         passkeys.remove(slot, backupFolder: folder)
-    }
-
-    /// Saves the policy PDF where the user chooses, never inside the backup folder: a key kept beside the
-    /// backups it opens protects nothing. A folder that syncs to a cloud takes it only once the user confirms.
-    func savePolicy(destination: String) {
-        guard let key else {
-            return
-        }
-        var chosen: URL?
-        while chosen == nil, let url = Panels.savePolicy() {
-            if isInBackupFolder(url) {
-                policyNote = """
-                    Save your policy somewhere other than your backup folder. Anyone who can open that folder \
-                    could then open your backups.
-                    """
-                return
-            }
-            if SyncedFolder.isSynced(url.deletingLastPathComponent(), home: Home.url), !Panels.confirmSyncedPolicy() {
-                continue
-            }
-            chosen = url
-        }
-        guard let url = chosen else {
-            return
-        }
-        let document = PolicyDocument(
-            identity: key.identity,
-            macName: MacName.current,
-            destination: destination,
-            made: Date()
-        )
-        do {
-            try PolicyPDF.save(document, to: url)
-            // The saved file shows whether its folder syncs even where the sandbox kept the folder itself from
-            // view, as with Desktop and Documents in iCloud.
-            if SyncedFolder.isSynced(url, home: Home.url) {
-                policyNote = """
-                    Policy saved, but that folder syncs to the cloud, so your key went with it. Print the PDF or \
-                    move it somewhere offline, then delete it there.
-                    """
-            } else {
-                policyNote = "Policy saved. Print it or keep it offline, apart from your backups."
-            }
-        } catch {
-            policyNote = ErrorText.of(error)
-        }
-    }
-
-    /// Whether `url` is in the folder backups go to.
-    private func isInBackupFolder(_ url: URL) -> Bool {
-        guard let folder = editor.destination?.folder.path else {
-            return false
-        }
-        var base = URL(filePath: folder, directoryHint: .isDirectory).standardizedFileURL.path(percentEncoded: false)
-        if !base.hasSuffix("/") {
-            base += "/"
-        }
-        return url.standardizedFileURL.path(percentEncoded: false).hasPrefix(base)
     }
 
     // MARK: Restoring from a backup
@@ -251,10 +160,10 @@ final class SetupModel {
             macFolderName: places.macFolderName
         )
         if let found = restore.keyRecipient {
-            recipient = found
-            key = nil
+            newKey.letGo()
+            // Its passkeys are added in Settings: the key that opened the backup was let go of.
+            hold(identity: nil, recipient: found)
             keyNote = "You opened a backup, so new backups use the key that opened it."
-            passkeys.load(backupFolder: places.backupFolder, recipient: found)
         }
         endRestore()
         editor.startScan()
@@ -284,7 +193,7 @@ final class SetupModel {
                 firstBackup = .saved(files: files, projects: projects)
             }
             // The key's work is done: the app keeps its public half only.
-            key = nil
+            newKey.letGo()
             heldIdentity = nil
         } catch {
             firstBackup = .failed(ErrorText.of(error))

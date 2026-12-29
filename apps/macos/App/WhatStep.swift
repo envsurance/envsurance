@@ -41,6 +41,7 @@ struct WhatStep: View {
                         .textFieldStyle(.roundedBorder)
                         .onSubmit(add)
                     Button("Add", action: add)
+                        .mainButton()
                         .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 if let draftNote {

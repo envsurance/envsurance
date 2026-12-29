@@ -16,7 +16,7 @@ struct RestoreTests {
     }
 
     @Test("gzip from Envsurance and from gzip itself reads back, and damage is caught")
-    func gunzip() throws {
+    func gunzip() async throws {
         let data = Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 >> 7) })
         let ours = try Gzip.compress(data)
         #expect(try Gunzip.decompress(ours) == data)
@@ -26,7 +26,7 @@ struct RestoreTests {
         let file = try base.write(data, to: "data.bin")
         // gzip -c keeps the file's name in the header, and -n leaves it out: both read the same.
         for flags in [["-c"], ["-c", "-n"]] {
-            let made = try Shell.run("/usr/bin/gzip", flags + [file.path(percentEncoded: false)])
+            let made = try await Shell.run("/usr/bin/gzip", flags + [file.path(percentEncoded: false)])
             try #require(made.status == 0)
             #expect(try Gunzip.decompress(made.output) == data)
         }
@@ -48,7 +48,7 @@ struct RestoreTests {
     }
 
     @Test("tar reads back what Envsurance writes and what tar on macOS makes, folders passed over")
-    func tarReader() throws {
+    func tarReader() async throws {
         let deep = String(repeating: "deep/", count: 30) + "key.pem"
         let entries = [
             entry("Developer/app/.env", "A=1\n"),
@@ -61,7 +61,10 @@ struct RestoreTests {
         defer { base.remove() }
         let long = "tree/" + String(repeating: "folder-", count: 20) + "/x.env"
         try base.write(["tree/app/.env": "A=1\n", "tree/app/config/keys/server.pem": "PEM\n", long: "X=1\n"])
-        let made = try Shell.run("/usr/bin/tar", ["-c", "-f", "-", "-C", base.url.path(percentEncoded: false), "tree"])
+        let made = try await Shell.run(
+            "/usr/bin/tar",
+            ["-c", "-f", "-", "-C", base.url.path(percentEncoded: false), "tree"]
+        )
         try #require(made.status == 0)
         let read = try TarReader.entries(in: made.output)
         let names = read.map(\.name).sorted()
@@ -72,7 +75,7 @@ struct RestoreTests {
     }
 
     @Test("A name that would leave the folder it is restored into is refused, and so is a link")
-    func refusals() throws {
+    func refusals() async throws {
         #expect(throws: TarReader.Failure.unsafeName("../outside.env")) {
             try TarReader.entries(in: TarArchive.make([entry("../outside.env", "X")]))
         }
@@ -87,7 +90,10 @@ struct RestoreTests {
             at: base.url.appending(path: "tree/link.env"),
             withDestinationURL: base.url.appending(path: "tree/real.env")
         )
-        let made = try Shell.run("/usr/bin/tar", ["-c", "-f", "-", "-C", base.url.path(percentEncoded: false), "tree"])
+        let made = try await Shell.run(
+            "/usr/bin/tar",
+            ["-c", "-f", "-", "-C", base.url.path(percentEncoded: false), "tree"]
+        )
         try #require(made.status == 0)
         #expect(throws: TarReader.Failure.self) {
             try TarReader.entries(in: made.output)

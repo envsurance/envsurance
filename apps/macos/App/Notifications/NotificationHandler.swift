@@ -42,11 +42,7 @@ final class NotificationHandler: NSObject, UNUserNotificationCenterDelegate {
                 await model.decide(groupKey: group, include: false)
             }
         default:
-            if model.needsSetup {
-                windows.showSetup()
-            } else {
-                windows.showBackups()
-            }
+            windows.showBackups()
         }
     }
 }

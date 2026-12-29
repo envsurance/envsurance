@@ -3,14 +3,17 @@ import AuthenticationServices
 import EnvsuranceCore
 import SwiftUI
 
-/// The Key tab of Settings: the name the user's key goes by in passkey apps, and its passkeys. Adding a passkey takes
-/// the key once, since Envsurance doesn't keep it: the user pastes it, the new passkey seals it, and the field empties.
+/// Key in Settings: the user's key by its name, with the button that resets it, and its passkeys. Adding a passkey
+/// takes the key once, since Envsurance doesn't keep it: the user pastes it, the new passkey seals it, and the field
+/// empties.
 struct KeySettings: View {
     @Environment(AppModel.self) private var model
     @Environment(\.authorizationController) private var authorizationController
     @State private var shelf = PasskeyShelf()
     @State private var asksForKey = false
     @State private var typed = ""
+    /// The reset whose sheet is open.
+    @State private var reset: KeyReset?
 
     var body: some View {
         ScrollView {
@@ -23,12 +26,20 @@ struct KeySettings: View {
                         """
                 )
                 if let recipient = model.settings.recipient {
-                    LabeledContent("Your key's name in passkey apps") {
-                        Text(verbatim: KeySlot.suggestedName(recipient: recipient))
-                            .textSelection(.enabled)
-                    }
+                    KeyRow(
+                        recipient: recipient,
+                        before: model.settings.earlierKeys.last,
+                        canReset: model.canResetKey,
+                        reset: startReset
+                    )
                 }
-                PasskeysPanel(shelf: shelf, blocked: blocked, add: { asksForKey = true }, remove: remove)
+                PasskeysPanel(
+                    shelf: shelf,
+                    blocked: blocked,
+                    offersAdd: !asksForKey,
+                    add: { asksForKey = true },
+                    remove: remove
+                )
                 if asksForKey, blocked == nil {
                     keyField
                 }
@@ -44,6 +55,9 @@ struct KeySettings: View {
         }
         .onChange(of: model.settings.recipient) {
             load()
+        }
+        .sheet(item: $reset, onDismiss: load) { reset in
+            ResetKeySheet(reset: reset, hadPasskeys: !shelf.slots.isEmpty)
         }
     }
 
@@ -66,7 +80,7 @@ struct KeySettings: View {
                 Button("Add Passkey") {
                     addPasskey()
                 }
-                .buttonStyle(.borderedProminent)
+                .mainButton()
                 .disabled(typed.isEmpty || shelf.isWorking)
                 Button("Cancel") {
                     typed = ""
@@ -81,8 +95,8 @@ struct KeySettings: View {
 
     /// Why a passkey can't be added here, or nil when one can.
     private var blocked: LocalizedStringResource? {
-        if !PasskeySupport.isAvailable {
-            return "This copy of Envsurance isn't signed for passkeys. The copy from envsurance.com or Homebrew is."
+        if let block = PasskeySupport.block {
+            return block
         }
         if model.settings.destination == nil || model.settings.recipient == nil {
             return "Finish setup first: a passkey needs your key and your backup folder."
@@ -92,6 +106,13 @@ struct KeySettings: View {
 
     private func load() {
         shelf.load(backupFolder: model.settings.destination?.folder, recipient: model.settings.recipient)
+    }
+
+    /// Opens Reset Key, and forgets a key typed for a passkey: it is about to be the key from before.
+    private func startReset() {
+        typed = ""
+        asksForKey = false
+        reset = KeyReset(model: model)
     }
 
     private func addPasskey() {

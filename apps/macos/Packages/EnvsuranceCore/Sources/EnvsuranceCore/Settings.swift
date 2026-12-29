@@ -6,8 +6,8 @@ import Foundation
 /// file it backs up, which it remembers by key (`FileGroup`).
 public struct Settings: Codable, Sendable, Hashable {
     /// The version of this layout. A file from a later version is never read or overwritten. Version 2 added
-    /// everything from `lastCheck` on, and version 3 everything from `stashesReplacedFiles` on; an earlier file reads
-    /// with their starting values.
+    /// everything from `lastCheck` on, and version 3 everything from `stashesReplacedFiles` on and `earlierKeys`; an
+    /// earlier file reads with their starting values.
     public static let currentVersion = 3
 
     public var version: Int
@@ -23,6 +23,8 @@ public struct Settings: Codable, Sendable, Hashable {
     public var schedule: Schedule
     /// The public half of the key, `age1pq1…`, once setup has confirmed the key. It can encrypt, not decrypt.
     public var recipient: String?
+    /// The keys the user has reset, oldest first. Each opens the snapshots of its time.
+    public var earlierKeys: [EarlierKey]
     /// Whether to post a notification when a backup fails.
     public var notifyOnFailure: Bool
     /// Whether setup finished: the key is confirmed and the first snapshot is saved.
@@ -31,7 +33,7 @@ public struct Settings: Codable, Sendable, Hashable {
     public var lastBackup: BackupRecord?
     /// When the last check started: a backup, or a scan that found nothing changed.
     public var lastCheck: Date?
-    /// The snapshots this Mac saved, oldest first, for the Backups window. The newest 500 are kept.
+    /// The snapshots this Mac saved, oldest first, for Backups. The newest 500 are kept.
     public var history: [BackupRecord]
     /// The files Envsurance backed up, by key, or nil until the first check.
     public var knownFiles: Set<String>?
@@ -68,6 +70,7 @@ public struct Settings: Codable, Sendable, Hashable {
         destination = nil
         schedule = Schedule()
         recipient = nil
+        earlierKeys = []
         notifyOnFailure = false
         setupComplete = false
         lastBackup = nil
@@ -97,6 +100,7 @@ public struct Settings: Codable, Sendable, Hashable {
         destination = try values.decodeIfPresent(Destination.self, forKey: .destination)
         schedule = try values.decode(Schedule.self, forKey: .schedule)
         recipient = try values.decodeIfPresent(String.self, forKey: .recipient)
+        earlierKeys = try values.decodeIfPresent([EarlierKey].self, forKey: .earlierKeys) ?? start.earlierKeys
         notifyOnFailure = try values.decode(Bool.self, forKey: .notifyOnFailure)
         setupComplete = try values.decode(Bool.self, forKey: .setupComplete)
         lastBackup = try values.decodeIfPresent(BackupRecord.self, forKey: .lastBackup)
@@ -115,6 +119,44 @@ public struct Settings: Codable, Sendable, Hashable {
             ?? start.stashesReplacedFiles
         stashFolder = try values.decodeIfPresent(PickedFolder.self, forKey: .stashFolder)
         restoreChecks = try values.decodeIfPresent([RestoreCheck].self, forKey: .restoreChecks) ?? start.restoreChecks
+    }
+
+    /// Takes a new key, by its public half, once `record`, the first snapshot encrypted to it, is saved. The key before
+    /// it is remembered by name, for the snapshots it made, and the next snapshot is held against `record`.
+    public mutating func takeKey(_ newRecipient: String, savedFirst record: BackupRecord) {
+        if let recipient {
+            let until = Date(timeIntervalSince1970: record.date.timeIntervalSince1970.rounded(.down))
+            earlierKeys.append(EarlierKey(name: KeySlot.suggestedName(recipient: recipient), until: until))
+        }
+        recipient = newRecipient
+        lastBackup = record
+        remember(record)
+    }
+
+    /// The key that opens `snapshot` when it is not the one in use: this Mac saved it before the user reset that key.
+    /// Nil for a snapshot the key in use opens, and for one this Mac doesn't remember saving, such as another Mac's.
+    public func earlierKey(for snapshot: SnapshotFile) -> EarlierKey? {
+        guard let record = record(of: snapshot) else {
+            return nil
+        }
+        return earlierKeys.first { record.date < $0.until }
+    }
+
+    /// The name of the key that opens `snapshot`, for one this Mac remembers saving.
+    public func keyName(for snapshot: SnapshotFile) -> String? {
+        guard record(of: snapshot) != nil else {
+            return nil
+        }
+        return earlierKey(for: snapshot)?.name ?? recipient.map { KeySlot.suggestedName(recipient: $0) }
+    }
+
+    /// What this Mac remembers of `snapshot`. A file in this Mac's folder alone proves nothing: a Mac of the same name
+    /// may have used the folder before it, with a key of its own.
+    private func record(of snapshot: SnapshotFile) -> BackupRecord? {
+        guard snapshot.mac == destination?.macFolderName else {
+            return nil
+        }
+        return history.last { $0.fileName == snapshot.fileName }
     }
 
     /// Adds a snapshot this Mac saved to `history`, keeping the newest `historyLimit`.

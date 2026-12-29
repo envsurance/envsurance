@@ -82,11 +82,12 @@ enum Panels {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
-    /// Where to save the policy PDF, or nil when the user cancels. It opens in Downloads, away from the backups.
-    static func savePolicy() -> URL? {
+    /// Where to save the policy PDF, or nil when the user cancels. It opens in Downloads, away from the backups. The
+    /// file is named after its key, so the policy of a new key never takes the place of the one before.
+    static func savePolicy(ofKeyNamed name: String) -> URL? {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.pdf]
-        panel.nameFieldStringValue = String(localized: "Envsurance Policy.pdf")
+        panel.nameFieldStringValue = String(localized: "\(name) policy.pdf")
         panel.canCreateDirectories = true
         panel.message = String(localized: """
             Keep your policy apart from your backups: print it or keep it offline, then delete this file.

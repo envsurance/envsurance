@@ -93,7 +93,7 @@ struct SetupView: View {
                     setup.step = next
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .mainButton()
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
             .disabled(!canContinue)

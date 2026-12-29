@@ -9,7 +9,6 @@ struct MenuContent: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowRouter.self) private var windows
     @Environment(\.openURL) private var openURL
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         if model.needsSetup {
@@ -62,8 +61,7 @@ struct MenuContent: View {
             }
             Divider()
             Button("Settings…") {
-                NSApplication.shared.activate()
-                openSettings()
+                windows.showSettings()
             }
             .keyboardShortcut(",")
         }

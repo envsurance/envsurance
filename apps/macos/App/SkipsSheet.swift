@@ -31,7 +31,7 @@ struct SkipsSheet: View {
                     editor.setSkips(from: text)
                     dismiss()
                 }
-                .buttonStyle(.borderedProminent)
+                .mainButton()
             }
         }
         .padding(20)
