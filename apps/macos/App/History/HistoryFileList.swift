@@ -3,7 +3,8 @@ import EnvsuranceCore
 import SwiftUI
 
 /// The left side of Backups while it shows files: every file the backups hold, the one that changed last first, with
-/// a field to find one, and which Mac's backups they are when the folder holds several.
+/// a field to find one, and which Mac's backups they are when the folder holds several. The search on the right can
+/// narrow it to the files in which what the user looks for changed.
 struct HistoryFileList: View {
     @Bindable var history: HistoryModel
 
@@ -23,9 +24,20 @@ struct HistoryFileList: View {
                     .textFieldStyle(.roundedBorder)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 8)
+                if history.isNarrowed {
+                    narrowed
+                }
                 List(
                     history.files,
-                    selection: Binding(get: { history.selectedID }, set: { history.choose(file: $0) })
+                    selection: Binding(
+                        get: { history.selectedID },
+                        set: { picked in
+                            // A list that runs empty, or a click beside its rows, picks nothing. The open file stays.
+                            if let picked {
+                                history.choose(file: picked)
+                            }
+                        }
+                    )
                 ) { file in
                     HistoryFileRow(file: file)
                 }
@@ -38,6 +50,26 @@ struct HistoryFileList: View {
                 Spacer()
             }
         }
+    }
+
+    /// That the list leaves files out, and the way back to all of them.
+    private var narrowed: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if history.files.isEmpty {
+                Text("No file has a change to what you look for.")
+            } else {
+                Text("^[\(history.files.count) file](inflect: true) with a change to what you look for")
+            }
+            Button("Show All Files") {
+                history.show(onlyTouched: false)
+            }
+            .buttonStyle(.link)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
     }
 
     /// How many backups the history is made of, and how many are not part of it.

@@ -41,12 +41,27 @@ public struct LineSearch: Sendable, Hashable {
         guard isActive else {
             return Finding(changes: Array(0..<file.changes), isThere: true)
         }
+        // Versions share most of their lines, and each line is looked at once.
+        var known: [String: Bool] = [:]
         let found = file.versions.map { version in
-            version.lines?.filter(finds) ?? []
+            (version.lines ?? []).filter { line in
+                if let answer = known[line] {
+                    return answer
+                }
+                let answer = finds(line)
+                known[line] = answer
+                return answer
+            }
         }
         return Finding(
             changes: (0..<file.changes).filter { found[$0] != found[$0 + 1] },
             isThere: found.contains { !$0.isEmpty }
         )
+    }
+
+    /// The ones among `files` that hold a change that touched it. Without something to look for, every file that ever
+    /// changed.
+    public func touched(among files: [FileHistory]) -> Set<FileHistory.ID> {
+        Set(files.lazy.filter { !look(through: $0).changes.isEmpty }.map(\.id))
     }
 }

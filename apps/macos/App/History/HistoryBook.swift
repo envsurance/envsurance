@@ -3,8 +3,7 @@ import EnvsuranceCore
 import SwiftUI
 
 /// The history of one file as an open book: a version on the left, the one after it on the right, with the lines that
-/// changed marked, and pages that turn to older and newer ones. With Reduce Motion the pages fade instead. A field over
-/// the pages finds a variable or a value in them.
+/// changed marked, and pages that turn to older and newer ones. With Reduce Motion the pages fade instead.
 struct HistoryBook: View {
     @Bindable var history: HistoryModel
     let file: FileHistory
@@ -18,14 +17,6 @@ struct HistoryBook: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .bottom, spacing: 16) {
-                title
-                Spacer(minLength: 0)
-                if file.hasLines {
-                    HistoryFind(history: history)
-                        .frame(width: 270)
-                }
-            }
             if history.isMissing {
                 ContentUnavailableView {
                     Label("Nothing Found", systemImage: "magnifyingglass")
@@ -37,24 +28,9 @@ struct HistoryBook: View {
                 controls
             }
         }
-        .padding(24)
         .onChange(of: history.wanted) {
             // The page in the air belongs to the search from before.
             turning = nil
-        }
-    }
-
-    private var title: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: file.fileName)
-                .font(.title2.bold())
-                .accessibilityAddTraits(.isHeader)
-            Text(verbatim: Home.display(file.location(home: Home.url).path(percentEncoded: false)))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .textSelection(.enabled)
         }
     }
 

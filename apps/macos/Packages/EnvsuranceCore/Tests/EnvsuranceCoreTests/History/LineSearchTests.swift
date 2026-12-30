@@ -79,6 +79,29 @@ struct LineSearchTests {
         #expect(once.isThere && once.changes.isEmpty)
     }
 
+    @Test("Among several files, only the ones in which a change touched it")
+    func touched() {
+        let texts = [
+            ["app/.env": "STRIPE_KEY=one\n", "app/.env.local": "STRIPE_KEY=one\nPORT=1\n", "web/.env": "PORT=1\n"],
+            ["app/.env": "STRIPE_KEY=two\n", "app/.env.local": "STRIPE_KEY=one\nPORT=2\n", "web/.env": "PORT=2\n"],
+            ["app/.env": "STRIPE_KEY=two\n", "new/.env": "STRIPE_KEY=one\n"],
+        ]
+        let files = FileHistory.of(texts.enumerated().map { place, files in
+            (
+                snapshot: HistoryTests.snapshot(place + 1),
+                entries: files.map { HistoryTests.entry("Developer/\($0.key)", Data($0.value.utf8)) }
+            )
+        })
+        #expect(files.count == 4)
+        // One holds it and never changed it, one never held it, and one came with it and has a single version.
+        #expect(LineSearch("stripe").touched(among: files) == ["Developer/app/.env"])
+        #expect(LineSearch("port").touched(among: files) == ["Developer/app/.env.local", "Developer/web/.env"])
+        #expect(LineSearch("two").touched(among: files) == ["Developer/app/.env"])
+        #expect(LineSearch("missing").touched(among: files).isEmpty)
+        // Looking for nothing, every file that changed at all.
+        #expect(LineSearch().touched(among: files).count == 3)
+    }
+
     @Test("A version that isn't text has no line to find, and says nothing else")
     func binary() throws {
         let backups = [Data("KEY=1\n".utf8), Data([0x30, 0x82, 0x00, 0x04])].enumerated().map { place, contents in
