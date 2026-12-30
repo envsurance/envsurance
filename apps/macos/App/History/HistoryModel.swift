@@ -44,7 +44,11 @@ final class HistoryModel {
     var search = ""
     /// What the user types to find a variable or a value in the file that is open. It stays for the next file.
     private(set) var wanted = ""
-    /// The search for it, as far as the file that is open has lines to look through.
+    /// Whether the list is to show only the files in which a change touched what the user looks for.
+    private(set) var showsOnlyTouched = false
+    /// Those files. Nil while the list shows every file: the user didn't ask for less, or looks for nothing.
+    private var touched: Set<FileHistory.ID>?
+    /// The search for what the user looks for, as far as the file that is open has lines to look through.
     private(set) var lineSearch = LineSearch()
     /// Whether no version of the file holds what the user looks for.
     private(set) var isMissing = false
@@ -76,11 +80,23 @@ final class HistoryModel {
         chosen.filter { !included.contains($0.id) }.count
     }
 
-    /// The files that match the search.
+    /// The files the list shows: the ones whose name matches, and of those, while the list is narrowed, only the ones
+    /// in which a change touched what the user looks for.
     var files: [FileHistory] {
-        let wanted = search.trimmingCharacters(in: .whitespaces)
-        let all = reading?.files ?? []
-        return wanted.isEmpty ? all : all.filter { $0.name.localizedCaseInsensitiveContains(wanted) }
+        let name = search.trimmingCharacters(in: .whitespaces)
+        return (reading?.files ?? []).filter { file in
+            (name.isEmpty || file.name.localizedCaseInsensitiveContains(name)) && (touched?.contains(file.id) ?? true)
+        }
+    }
+
+    /// Whether the list leaves out the files in which no change touched what the user looks for.
+    var isNarrowed: Bool {
+        touched != nil
+    }
+
+    /// Whether there is a variable or a value to look for.
+    var isLooking: Bool {
+        LineSearch(wanted).isActive
     }
 
     /// The file whose history is open.
@@ -197,6 +213,8 @@ final class HistoryModel {
         worked = [:]
         stage = .locked
         wanted = ""
+        showsOnlyTouched = false
+        touched = nil
         choose(file: nil)
         findStops()
     }
@@ -209,17 +227,41 @@ final class HistoryModel {
         guard id != selectedID else {
             return
         }
+        startAtLatest(of: id)
+        findStops()
+    }
+
+    /// Goes to a file's latest change, with its values hidden.
+    private func startAtLatest(of id: FileHistory.ID?) {
         selectedID = id
         showsValues = false
         page = max(0, (selected?.versions.count ?? 0) - 2)
-        findStops()
     }
 
     /// Looks for a variable or a value in the file that is open. The open change stays when it touched it, and
     /// otherwise the latest one that did opens.
     func look(for text: String) {
         wanted = text
+        findFiles()
         findStops()
+    }
+
+    /// Narrows the list to the files in which a change touched what the user looks for, or shows every file again.
+    func show(onlyTouched: Bool) {
+        showsOnlyTouched = onlyTouched
+        findFiles()
+        findStops()
+    }
+
+    /// Works out which files the narrowed list shows. The open one stays when it is among them, and otherwise the first
+    /// of them opens, the one that changed last.
+    private func findFiles() {
+        let search = LineSearch(wanted)
+        touched = showsOnlyTouched && search.isActive ? search.touched(among: reading?.files ?? []) : nil
+        guard let touched, let first = files.first, !(selectedID.map(touched.contains) ?? false) else {
+            return
+        }
+        startAtLatest(of: first.id)
     }
 
     /// Works out which changes of the open file the pages go through.

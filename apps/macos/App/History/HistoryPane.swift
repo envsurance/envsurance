@@ -22,17 +22,21 @@ struct HistoryPane: View {
                 HistoryUnlock(history: history)
             }
         case .opened:
-            if let file = history.selected {
-                // A new book for each file, so a page in the air never lands in another file's.
-                HistoryBook(history: history, file: file, restore: restore)
-                    .id(file.id)
-            } else {
-                ContentUnavailableView {
-                    Label("Choose a File", systemImage: "book")
-                } description: {
-                    Text("Pick a file on the left to turn through its versions.")
+            VStack(alignment: .leading, spacing: 12) {
+                HistoryHeader(history: history)
+                if let file = history.selected {
+                    // A new book for each file, so a page in the air never lands in another file's.
+                    HistoryBook(history: history, file: file, restore: restore)
+                        .id(file.id)
+                } else {
+                    ContentUnavailableView {
+                        Label("Choose a File", systemImage: "book")
+                    } description: {
+                        Text("Pick a file on the left to turn through its versions.")
+                    }
                 }
             }
+            .padding(24)
         }
     }
 }
