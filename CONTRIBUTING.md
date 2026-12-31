@@ -17,7 +17,7 @@ You need a Mac with macOS 15 or later, Xcode (from the App Store, opened once), 
 bash apps/macos/scripts/gate.sh
 ```
 
-The gate checks that the shared test vectors are current, builds age and age-keygen from age's source and checks them against `apps/macos/scripts/age-build.sha256`, runs the tests of `EnvsuranceCore`, generates the Xcode project from `project.yml`, builds the app for Apple silicon and Intel with warnings as errors, and checks the permissions of the built app and of the tools it carries. It writes a log of the run, with how long each step took, to `apps/macos/.build/gate/last-run.log`.
+The gate checks that the shared test vectors are current, tests the scripts that ask Apple's servers during a release, builds age and age-keygen from age's source and checks them against `apps/macos/scripts/age-build.sha256`, runs the tests of `EnvsuranceCore`, generates the Xcode project from `project.yml`, builds the app for Apple silicon and Intel with warnings as errors, and checks the permissions of the built app and of the tools it carries. It writes a log of the run, with how long each step took, to `apps/macos/.build/gate/last-run.log`.
 
 Every pull request gets two checks:
 

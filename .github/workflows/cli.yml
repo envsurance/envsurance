@@ -7,6 +7,8 @@
 #   the version of the Mac app and of the command line version agree (.github/scripts/release-version.sh)
 #   the entitlements files of the app, of a release and of a test copy agree
 #     (apps/macos/scripts/check-entitlement-files.py)
+#   the scripts that ask Apple's servers during a release do the right thing when the answer is late, a refusal or
+#     missing (apps/macos/scripts/test_*.py, against stand-ins for Apple's tools)
 #   the gate of the command line version (apps/cli/scripts/gate.sh): the shared vectors are current, and the tests
 #     back up and restore for real, with age on the PATH
 #
@@ -62,6 +64,11 @@ jobs:
           version=$(bash .github/scripts/release-version.sh)
           echo "Envsurance $version"
           python3 apps/macos/scripts/check-entitlement-files.py
+
+      - name: The release's scripts, when Apple answers late or not at all
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python3 -m unittest discover --start-directory apps/macos/scripts --top-level-directory apps/macos/scripts
 
       - name: age from its release, checked by its SHA-256
         env:

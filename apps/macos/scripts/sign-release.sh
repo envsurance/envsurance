@@ -26,6 +26,8 @@
 # one that didn't would have no switch to open at login.
 # scripts/check-entitlements.sh then checks the entitlements, as the gate does.
 #
+# The timestamps come from a server of Apple's, which is asked again when it gives no answer (scripts/ask-apple.sh).
+#
 # Changes only the app it is given. Prints no secret: the identity's SHA-1 and the team are public.
 #
 # Written for the bash that ships with macOS (3.2).
@@ -47,6 +49,8 @@ app_entitlements="$ROOT/Config/Envsurance-Release.entitlements"
 helper_entitlements="$ROOT/Config/Helper.entitlements"
 # shellcheck source=provisioning.sh
 . "$ROOT/scripts/provisioning.sh" || die 'scripts/provisioning.sh is missing'
+# shellcheck source=ask-apple.sh
+. "$ROOT/scripts/ask-apple.sh" || die 'scripts/ask-apple.sh is missing'
 
 [ -d "$app/Contents" ] || die "there is no app at $app"
 [ -f "$keychain" ] || die "there is no keychain at $keychain"
@@ -105,7 +109,7 @@ sign() {
   code=$1
   entitlements=$2
   shift 2
-  codesign --force --sign "$identity" --keychain "$keychain" --options runtime --timestamp \
+  again timestamp codesign --force --sign "$identity" --keychain "$keychain" --options runtime --timestamp \
     --entitlements "$entitlements" "$@" "$code" || die "codesign could not sign ${code#"$app"/}"
   printf 'sign-release: signed %s\n' "${code#"$app"/}"
 }

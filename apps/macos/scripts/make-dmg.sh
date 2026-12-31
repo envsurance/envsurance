@@ -2,7 +2,8 @@
 # apps/macos/scripts/make-dmg.sh (envsurance)
 # Makes the disk image a release ships: Envsurance-VERSION.dmg, a compressed read only image named
 # "Envsurance VERSION" that holds the app and a link to Applications, so it installs by dragging one onto
-# the other. With an identity, signs the image with it and a secure timestamp.
+# the other. With an identity, signs the image with it and a secure timestamp, which comes from a server of Apple's
+# that is asked again when it gives no answer (scripts/ask-apple.sh).
 #
 #   bash scripts/make-dmg.sh APP VERSION OUT_DIR [IDENTITY KEYCHAIN]
 #
@@ -22,6 +23,10 @@
 set -u
 
 die() { printf 'make-dmg: %s\n' "$*" >&2; exit 1; }
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd) || die 'cannot find the app folder'
+# shellcheck source=ask-apple.sh
+. "$ROOT/scripts/ask-apple.sh" || die 'scripts/ask-apple.sh is missing'
 
 usage='usage: bash scripts/make-dmg.sh APP VERSION OUT_DIR [IDENTITY KEYCHAIN]'
 [ "$#" -eq 3 ] || [ "$#" -eq 5 ] || die "$usage"
@@ -59,7 +64,8 @@ hdiutil create -volname "Envsurance $version" -srcfolder "$stage" -fs HFS+ -form
   -imagekey zlib-level=9 "$dmg" || die "hdiutil could not make $dmg"
 
 if [ -n "$identity" ]; then
-  codesign --sign "$identity" --keychain "$keychain" --timestamp "$dmg" || die "codesign could not sign $dmg"
+  again timestamp codesign --force --sign "$identity" --keychain "$keychain" --timestamp "$dmg" ||
+    die "codesign could not sign $dmg"
   codesign --verify --strict --verbose=2 "$dmg" || die "the signature of $dmg does not verify"
 fi
 

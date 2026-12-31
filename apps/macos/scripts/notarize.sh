@@ -9,14 +9,19 @@
 #   PROFILE   the notarytool profile stored in KEYCHAIN with xcrun notarytool store-credentials
 #   KEYCHAIN  the keychain that holds the profile
 #
-# Waits up to 45 minutes for Apple's answer. When Apple does not accept the file, prints Apple's log of
-# why and fails. When the wait ends without an answer, it fails too and says that instead: the file stays in Apple's
-# line, and there is nothing to correct in it. That is common for the first files of a new developer team, which
-# can wait for a day or more, and .github/workflows/notary.yml shows when Apple has answered.
+# Sends the file first, then asks every 20 seconds what Apple says of it, for up to 45 minutes. These are requests of
+# their own, since notarytool's own way to wait ends at the first one that gets no answer. Sending and stapling are
+# tried again when Apple's server gives no answer (scripts/ask-apple.sh), and a question that gets none is asked again.
+#
+# When Apple does not accept the file, prints Apple's log of why and fails. When the wait ends without a verdict, it
+# fails too and says that instead: the file stays in Apple's line, and there is nothing to correct in it. That is
+# common for the first files of a new developer team, which can wait for a day or more, and
+# .github/workflows/notary.yml shows when Apple has answered.
 # After stapling, checks the ticket with stapler validate, then with spctl: an app has to be accepted to run, and a
 # disk image to open, both as Notarized Developer ID.
 #
 # .github/workflows/release.yml runs it twice: on the app, then on the disk image that holds it.
+# scripts/test_notarize.py tests it against stand-ins for Apple's tools.
 # Writes only the ticket into PATH, and a zip into a temporary folder it removes.
 #
 # Written for the bash that ships with macOS (3.2).
@@ -24,6 +29,10 @@
 set -u
 
 die() { printf 'notarize: %s\n' "$*" >&2; exit 1; }
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd) || die 'cannot find the app folder'
+# shellcheck source=ask-apple.sh
+. "$ROOT/scripts/ask-apple.sh" || die 'scripts/ask-apple.sh is missing'
 
 [ "$#" -eq 3 ] || die 'usage: bash scripts/notarize.sh PATH PROFILE KEYCHAIN'
 path=$1
@@ -47,45 +56,56 @@ if [ "$kind" = app ]; then
   ditto -c -k --keepParent "$path" "$upload" || die "ditto could not zip $name"
 fi
 
-printf 'notarize: sending %s to Apple and waiting for the answer\n' "$name"
-xcrun notarytool submit "$upload" --keychain-profile "$profile" --keychain "$keychain" \
-  --wait --timeout 45m --output-format json > "$WORK/result.json" 2> "$WORK/submit.txt"
-id=$(plutil -extract id raw -o - "$WORK/result.json" 2> /dev/null) || id=
-status=$(plutil -extract status raw -o - "$WORK/result.json" 2> /dev/null) || status=
+# ask COMMAND [ARGUMENTS]: one request to the notary service
+ask() { xcrun notarytool "$@" --keychain-profile "$profile" --keychain "$keychain"; }
 
-# No answer yet, or the wait broke off: ask once more what Apple says of this submission now.
+printf 'notarize: sending %s to Apple\n' "$name"
+again notary ask submit "$upload" --output-format json > "$WORK/sent.json" || die "$name was not sent to Apple"
+id=$(plutil -extract id raw -o - "$WORK/sent.json" 2> /dev/null) || id=
+if [ -z "$id" ]; then
+  cat "$WORK/sent.json" >&2
+  die "Apple gave no number for $name, so nothing can be asked about it"
+fi
+printf 'notarize: Apple has %s (submission %s). Waiting for what it says.\n' "$name" "$id"
+
+# A question that gets no answer says nothing about the file, so it changes nothing here and the next one follows
+status=
+end=$(($(date +%s) + 45 * 60))
+while :; do
+  if ask info "$id" --output-format json > "$WORK/info.json" 2> "$WORK/info.txt"; then
+    status=$(plutil -extract status raw -o - "$WORK/info.json" 2> /dev/null) || status=
+  else
+    cat "$WORK/info.txt" >&2
+    printf 'notarize: Apple did not say how far it is. The next question follows.\n' >&2
+  fi
+  case "$status" in Accepted | Invalid | Rejected) break ;; esac
+  [ "$(date +%s)" -lt "$end" ] || break
+  sleep 20
+done
+
 case "$status" in
-  Accepted | Invalid | Rejected) ;;
-  *)
-    if [ -n "$id" ] &&
-      xcrun notarytool info "$id" --keychain-profile "$profile" --keychain "$keychain" --output-format json \
-        > "$WORK/info.json" 2>> "$WORK/submit.txt"; then
-      status=$(plutil -extract status raw -o - "$WORK/info.json" 2> /dev/null) || status=
+  Accepted) ;;
+  Invalid | Rejected)
+    if again notary ask log "$id" "$WORK/log.json" > /dev/null; then
+      printf "Apple's log of submission %s:\n" "$id" >&2
+      cat "$WORK/log.json" >&2
     fi
+    die "Apple did not accept $name (status: $status, submission: $id)"
+    ;;
+  *)
+    waiting="Apple has not answered yet for $name (submission $id). Nothing has to be corrected in it. The first files"
+    waiting="$waiting of a new developer team can wait for a day or more. Run Notary under Actions to see Apple's"
+    waiting="$waiting answers, and run Release again once one of them says Accepted."
+    if [ "${GITHUB_ACTIONS:-}" = true ]; then
+      printf '::error title=Apple has not answered yet::%s\n' "$waiting"
+    fi
+    die "$waiting"
     ;;
 esac
-
-if [ "$status" = 'In Progress' ]; then
-  waiting="Apple has not answered yet for $name (submission $id). Nothing has to be corrected in it. The first files of"
-  waiting="$waiting a new developer team can wait for a day or more. Run Notary under Actions to see Apple's answers, and"
-  waiting="$waiting run Release again once one of them says Accepted."
-  if [ "${GITHUB_ACTIONS:-}" = true ]; then printf '::error title=Apple has not answered yet::%s\n' "$waiting"; fi
-  die "$waiting"
-fi
-if [ "$status" != Accepted ]; then
-  cat "$WORK/submit.txt" >&2
-  if [ -n "$id" ] &&
-    xcrun notarytool log "$id" --keychain-profile "$profile" --keychain "$keychain" "$WORK/log.json" \
-      > /dev/null 2>&1; then
-    printf "Apple's log of submission %s:\n" "$id" >&2
-    cat "$WORK/log.json" >&2
-  fi
-  die "Apple did not accept $name (status: ${status:-none}, submission: ${id:-none})"
-fi
 printf 'notarize: Apple accepted %s (submission %s)\n' "$name" "$id"
 
-xcrun stapler staple "$path" || die "stapler could not staple the ticket to $name"
-xcrun stapler validate "$path" || die "the ticket stapled to $name does not validate"
+again ticket xcrun stapler staple "$path" || die "stapler could not staple the ticket to $name"
+again ticket xcrun stapler validate "$path" || die "the ticket stapled to $name does not validate"
 
 if [ "$kind" = app ]; then
   assessed=$(spctl --assess --type execute --verbose=4 "$path" 2>&1) || {
