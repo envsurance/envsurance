@@ -5,6 +5,8 @@
 
 Envsurance keeps encrypted, dated backups of the .env files and keys on your Mac, so losing your Mac never means losing your local secrets.
 
+[Download for Mac](https://github.com/envsurance/envsurance/releases/latest) or [install with Homebrew](#install). It's free, for macOS 15 or later, with [a command line version](#install) for Linux and servers.
+
 <a href="https://envsurance.com/#film"><img src=".github/media/film.png" width="830" alt="Save the envs, the film: a plant grows an app above the ground, and below it a shield keeps the seed. Press to watch it on envsurance.com, 65 seconds, with sound."></a>
 
 Building your first app, maybe with AI? [What is a .env file?](https://envsurance.com/help/getting-started/what-is-a-env-file) says what the file holds, how to find yours, and why GitHub has no copy of it.
@@ -60,9 +62,9 @@ The last line clears the key from your clipboard. [shared/FORMAT.md](shared/FORM
 
 ## Install
 
-The first release is 0.9.0, a public beta. If [Releases](https://github.com/envsurance/envsurance/releases) is still empty, it isn't out yet: watch this repo to hear when it is. There are two ways to install each version.
+The [latest release](https://github.com/envsurance/envsurance/releases/latest) has the Mac app and the command line version. There are two ways to install each.
 
-The Mac app, for macOS 15 or later: download the disk image, `Envsurance-0.9.0.dmg`, from the latest release, open it and drag Envsurance into Applications. Or use Homebrew:
+The Mac app, for macOS 15 or later: download the disk image, the file that ends in `.dmg`, open it and drag Envsurance into Applications. Or use Homebrew:
 
 ```bash
 brew install envsurance/tap/envsurance

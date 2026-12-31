@@ -33,6 +33,10 @@
 # signed app is started once, because macOS kills an app at launch when its profile doesn't authorize what it
 # claims.
 #
+# Apple's servers sometimes leave a request without an answer, so every request of a run is tried again before the run
+# gives up (apps/macos/scripts/ask-apple.sh). When it gives up all the same, it says so, and Re-run failed jobs on the
+# run's page starts it once more with the same commit and the same choices.
+#
 # mac: the runner that builds it. macos-26-intel, the default, is an Intel Mac with macOS 26 and Xcode 26. xcode-27 is
 # one with Apple silicon, macOS 27 and Xcode 27, and GitHub has had too few of those since November 2026. The app is
 # built for both kinds of Mac on either. When GitHub has no Mac for a run within 15 minutes,
@@ -165,7 +169,8 @@ jobs:
             *'BEGIN PRIVATE KEY'*) printf '%s\n' "$NOTARY_KEY_P8" > "$secrets/notary.p8" ;;
             *) printf '%s' "$NOTARY_KEY_P8" | base64 --decode > "$secrets/notary.p8" ;;
           esac
-          xcrun notarytool store-credentials "$NOTARY_PROFILE" --key "$secrets/notary.p8" \
+          . apps/macos/scripts/ask-apple.sh
+          again notary xcrun notarytool store-credentials "$NOTARY_PROFILE" --key "$secrets/notary.p8" \
             --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" --keychain "$keychain"
           rm -rf "$secrets"
 
